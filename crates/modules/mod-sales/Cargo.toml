@@ -1,0 +1,15 @@
+[package]
+name = "pingu-sales"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+pingu-foundation = { workspace = true }
+pingu-database = { workspace = true }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+pingu-quotations = { workspace = true }

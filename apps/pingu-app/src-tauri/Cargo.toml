@@ -1,0 +1,27 @@
+[package]
+name = "pingu-app"
+version = "0.1.0"
+description = "PinguCotization ERP Local-First"
+authors = ["PinguCotization"]
+edition = "2024"
+
+[lib]
+name = "pingu_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+rusqlite = { workspace = true }
+thiserror = { workspace = true }
+pingu-foundation = { workspace = true }
+pingu-database = { workspace = true }
+pingu-settings = { workspace = true }
+pingu-contacts = { workspace = true }
+pingu-catalog = { workspace = true }
+pingu-quotations = { workspace = true }
+pingu-sales = { workspace = true }

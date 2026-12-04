@@ -1,0 +1,10 @@
+node_modules
+target
+dist
+*.db
+*.db-shm
+*.db-wal
+.DS_Store
+.turbo
+apps/pingu-app/src-tauri/gen
+apps/pingu-app/src-tauri/target

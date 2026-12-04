@@ -1,0 +1,33 @@
+[workspace]
+resolver = "2"
+members = [
+    "apps/pingu-app/src-tauri",
+    "crates/core-foundation",
+    "crates/core-database",
+    "crates/modules/mod-settings",
+    "crates/modules/mod-contacts",
+    "crates/modules/mod-catalog",
+    "crates/modules/mod-quotations",
+    "crates/modules/mod-sales",
+]
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.35", features = ["bundled"] }
+uuid = { version = "1", features = ["v7", "serde"] }
+thiserror = "2"
+pingu-foundation = { path = "crates/core-foundation" }
+pingu-database = { path = "crates/core-database" }
+pingu-settings = { path = "crates/modules/mod-settings" }
+pingu-contacts = { path = "crates/modules/mod-contacts" }
+pingu-catalog = { path = "crates/modules/mod-catalog" }
+pingu-quotations = { path = "crates/modules/mod-quotations" }
+pingu-sales = { path = "crates/modules/mod-sales" }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

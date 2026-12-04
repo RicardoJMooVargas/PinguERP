@@ -1,0 +1,10 @@
+{
+  "name": "pingu-cotization",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm --filter pingu-app tauri dev",
+    "build": "pnpm --filter pingu-app tauri build",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test && cargo test --workspace"
+  }
+}

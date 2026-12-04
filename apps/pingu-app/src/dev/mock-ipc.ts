@@ -1,0 +1,768 @@
+import type {
+  CatalogItemDetailDto,
+  ContactDetailDto,
+  DocRef,
+  IpcTransport,
+  LaborRateDto,
+  MachineDto,
+  QuotationDoc,
+  QuotationDraft,
+  SaleDoc,
+  TrashItemDto,
+  UnitDto,
+  WorkspaceSettingsDto,
+} from "@pingu/core-contracts";
+
+// Marker used in build verification to ensure mock fixtures are excluded from dist/
+export const MOCK_MARKER = "__PINGU_DEV_MOCK_ONLY__";
+
+const now = Date.now();
+
+let settings: WorkspaceSettingsDto = {
+  id: "ws-1",
+  name: "Mi Negocio",
+  businessDisplayName: "Mi Negocio 3D & Diseño",
+  taxId: "",
+  phone: "55 1234 5678",
+  address: "Ciudad de México",
+  baseCurrency: "MXN",
+  electricityKwhCostScaled: 30000,
+  defaultWasteBps: 500,
+  defaultTaxRateBps: 1600,
+  defaultProfitMarginBps: 10000,
+  defaultRoundingMode: "ceil",
+  defaultRoundingStepScaled: 50000,
+  defaultRoundingTarget: "with_tax",
+  noteFooterText: "Gracias por su preferencia.",
+  syncMode: "local_only",
+  version: 1,
+  updatedAt: now,
+};
+
+const units: UnitDto[] = [
+  { id: "g", code: "g", name: "Gramo", dimension: "mass", toBaseFactorScaled: 10000 },
+  { id: "kg", code: "kg", name: "Kilogramo", dimension: "mass", toBaseFactorScaled: 10000000 },
+  { id: "oz", code: "oz", name: "Onza", dimension: "mass", toBaseFactorScaled: 283495 },
+  { id: "lb", code: "lb", name: "Libra", dimension: "mass", toBaseFactorScaled: 4535924 },
+  { id: "ml", code: "ml", name: "Mililitro", dimension: "volume", toBaseFactorScaled: 10000 },
+  { id: "l", code: "l", name: "Litro", dimension: "volume", toBaseFactorScaled: 10000000 },
+  { id: "mm", code: "mm", name: "Milímetro", dimension: "length", toBaseFactorScaled: 10000 },
+  { id: "cm", code: "cm", name: "Centímetro", dimension: "length", toBaseFactorScaled: 100000 },
+  { id: "m", code: "m", name: "Metro", dimension: "length", toBaseFactorScaled: 10000000 },
+  { id: "min", code: "min", name: "Minuto", dimension: "time", toBaseFactorScaled: 10000 },
+  { id: "hr", code: "hr", name: "Hora", dimension: "time", toBaseFactorScaled: 600000 },
+  { id: "unit", code: "unit", name: "Pieza / Unidad", dimension: "count", toBaseFactorScaled: 10000 },
+];
+
+const contacts: ContactDetailDto[] = [
+  {
+    id: "c-1",
+    contactType: "customer",
+    icon: "👤",
+    displayName: "Cliente Mostrador",
+    legalName: null,
+    taxId: null,
+    taxRegime: null,
+    email: "cliente@ejemplo.com",
+    phone: "55 9876 5432",
+    address: "Centro, CDMX",
+    notes: "Cliente frecuente",
+    isActive: true,
+    version: 1,
+    createdAt: now - 86400000,
+    updatedAt: now - 3600000,
+    quotations: [
+      {
+        module: "quotations",
+        kind: "production",
+        id: "q-1",
+        icon: "🐉",
+        title: "Figura Dragón 15cm",
+        subtitle: "COT-D01-000001",
+        updatedAt: now - 1800000,
+      },
+    ],
+    sales: [
+      {
+        module: "sales",
+        kind: "partial_paid",
+        id: "s-1",
+        icon: "🧾",
+        title: "NOTA-D01-000001",
+        subtitle: "Cliente Mostrador",
+        updatedAt: now - 900000,
+      },
+    ],
+  },
+];
+
+const catalogItems: CatalogItemDetailDto[] = [
+  {
+    id: "item-mat-1",
+    itemKind: "material",
+    icon: "🧵",
+    sku: "PLA-BLK-1KG",
+    barcode: null,
+    name: "Filamento PLA Negro 1kg",
+    description: "Filamento 1.75mm",
+    supplierContactId: null,
+    purchaseUnitId: "kg",
+    purchasePackQtyScaled: 10000,
+    purchaseCostScaled: 2990000,
+    defaultUsageUnitId: "g",
+    pricingMode: "cost_plus_margin",
+    defaultProfitMarginBps: 10000,
+    taxRateBps: 1600,
+    salePriceWithoutTaxScaled: 0,
+    salePriceWithTaxScaled: 0,
+    sourceQuotationId: null,
+    trackInventory: false,
+    minStockScaled: 0,
+    isActive: true,
+    version: 1,
+    createdAt: now,
+    updatedAt: now,
+    usedIn: [
+      {
+        module: "quotations",
+        kind: "production",
+        id: "q-1",
+        icon: "🐉",
+        title: "Figura Dragón 15cm",
+        subtitle: "COT-D01-000001",
+        updatedAt: now - 1800000,
+      },
+    ],
+  },
+  {
+    id: "item-sup-1",
+    itemKind: "supply",
+    icon: "📦",
+    sku: null,
+    barcode: null,
+    name: "Caja de cartón chica",
+    description: null,
+    supplierContactId: null,
+    purchaseUnitId: "unit",
+    purchasePackQtyScaled: 10000,
+    purchaseCostScaled: 80000,
+    defaultUsageUnitId: "unit",
+    pricingMode: "cost_plus_margin",
+    defaultProfitMarginBps: 10000,
+    taxRateBps: 1600,
+    salePriceWithoutTaxScaled: 0,
+    salePriceWithTaxScaled: 0,
+    sourceQuotationId: null,
+    trackInventory: false,
+    minStockScaled: 0,
+    isActive: true,
+    version: 1,
+    createdAt: now,
+    updatedAt: now,
+    usedIn: [],
+  },
+  {
+    id: "item-prod-1",
+    itemKind: "product",
+    icon: "☕",
+    sku: "TAZ-11",
+    barcode: null,
+    name: "Taza Blanca 11oz",
+    description: "Taza sublimable lista para entrega",
+    supplierContactId: null,
+    purchaseUnitId: "unit",
+    purchasePackQtyScaled: 10000,
+    purchaseCostScaled: 350000,
+    defaultUsageUnitId: "unit",
+    pricingMode: "cost_plus_margin",
+    defaultProfitMarginBps: 10000,
+    taxRateBps: 1600,
+    salePriceWithoutTaxScaled: 700000,
+    salePriceWithTaxScaled: 812000,
+    sourceQuotationId: null,
+    trackInventory: false,
+    minStockScaled: 0,
+    isActive: true,
+    version: 1,
+    createdAt: now,
+    updatedAt: now,
+    usedIn: [],
+  },
+];
+
+const machines: MachineDto[] = [
+  {
+    id: "m-1",
+    icon: "🖨️",
+    name: "Impresora 3D",
+    model: "Bambu A1",
+    powerWatts: 150,
+    kwhCostOverrideScaled: null,
+    depreciationPerHourScaled: 0,
+    maintenancePerHourScaled: 0,
+    notes: null,
+    isActive: true,
+    version: 1,
+    createdAt: now,
+    updatedAt: now,
+  },
+];
+
+const rates: LaborRateDto[] = [
+  {
+    id: "r-1",
+    rateKind: "labor",
+    icon: "🔧",
+    name: "Armado y lijado",
+    billingMode: "hourly",
+    rateCostScaled: 1000000,
+    defaultPriceScaled: 2000000,
+    notes: null,
+    isActive: true,
+    version: 1,
+    createdAt: now,
+    updatedAt: now,
+  },
+  {
+    id: "r-2",
+    rateKind: "post_process",
+    icon: "🎨",
+    name: "Pintado a mano",
+    billingMode: "fixed",
+    rateCostScaled: 1500000,
+    defaultPriceScaled: 3000000,
+    notes: null,
+    isActive: true,
+    version: 1,
+    createdAt: now,
+    updatedAt: now,
+  },
+];
+
+const quotations: QuotationDoc[] = [
+  {
+    id: "q-1",
+    folio: "COT-D01-000001",
+    quotationType: "production",
+    icon: "🐉",
+    title: "Figura Dragón 15cm",
+    description: "Impresión 3D en PLA con armado y lijado",
+    contactId: "c-1",
+    contactName: "Cliente Mostrador",
+    isTemplate: true,
+    status: "ready",
+    batchQtyScaled: 10000,
+    batchUnitLabel: "pieza",
+    productsSubtotalScaled: 0,
+    materialsCostScaled: 266858,
+    suppliesCostScaled: 0,
+    laborCostScaled: 500000,
+    machineEnergyCostScaled: 18000,
+    machineWearCostScaled: 0,
+    externalServicesCostScaled: 0,
+    directCostTotalScaled: 784858,
+    profitMarginBps: 10000,
+    effectiveMarginBps: 10319,
+    profitAmountScaled: 809970,
+    subtotalBeforeDiscScaled: 1569716,
+    discountTotalScaled: 0,
+    taxRateBps: 1600,
+    roundingMode: "ceil",
+    roundingStepScaled: 50000,
+    roundingTarget: "with_tax",
+    calculatedTotalWithTaxScaled: 1820871,
+    roundingAdjustmentScaled: 29129,
+    subtotalWithoutTaxScaled: 1594828,
+    taxTotalScaled: 255172,
+    totalWithTaxScaled: 1850000,
+    unitCostScaled: 784858,
+    unitPriceWithoutTaxScaled: 1594828,
+    unitPriceWithTaxScaled: 1850000,
+    publishedCatalogItemId: null,
+    publishedProductName: null,
+    validUntil: null,
+    termsAndNotes: null,
+    internalNotes: null,
+    version: 1,
+    createdAt: now - 3600000,
+    updatedAt: now - 1800000,
+    productLines: [],
+    materials: [
+      {
+        id: "qm-1",
+        lineOrder: 1,
+        catalogItemId: "item-mat-1",
+        nameSnapshot: "Filamento PLA Negro 1kg",
+        usageUnitId: "g",
+        qtyUsedScaled: 850000,
+        wasteBps: 500,
+        unitCostInUsageUnitScaled: 2990,
+        lineCostTotalScaled: 266858,
+      },
+    ],
+    supplies: [],
+    laborLines: [
+      {
+        id: "ql-1",
+        lineOrder: 1,
+        rateId: "r-1",
+        description: "Armado y lijado",
+        billingMode: "hourly",
+        durationMinutes: 30,
+        qtyScaled: 10000,
+        unitRateScaled: 1000000,
+        lineTotalScaled: 500000,
+      },
+    ],
+    machineLines: [
+      {
+        id: "qma-1",
+        lineOrder: 1,
+        machineId: "m-1",
+        machineNameSnapshot: "Impresora 3D",
+        usageMinutes: 240,
+        powerWattsSnapshot: 150,
+        kwhCostSnapshotScaled: 30000,
+        depreciationPerHourScaled: 0,
+        maintenancePerHourScaled: 0,
+        energyCostScaled: 18000,
+        wearCostScaled: 0,
+        lineCostTotalScaled: 18000,
+      },
+    ],
+    externalServices: [],
+    sales: [
+      {
+        module: "sales",
+        kind: "partial_paid",
+        id: "s-1",
+        icon: "🧾",
+        title: "NOTA-D01-000001",
+        subtitle: "Cliente Mostrador",
+        updatedAt: now - 900000,
+      },
+    ],
+  },
+];
+
+const sales: SaleDoc[] = [
+  {
+    id: "s-1",
+    saleNoteFolio: "NOTA-D01-000001",
+    icon: "🧾",
+    contactId: "c-1",
+    customerNameSnapshot: "Cliente Mostrador",
+    saleDate: now - 900000,
+    status: "partial_paid",
+    totalCostScaled: 1569716,
+    subtotalWithoutTaxScaled: 3189656,
+    discountTotalScaled: 0,
+    taxTotalScaled: 510344,
+    roundingAdjustmentScaled: 0,
+    totalWithTaxScaled: 3700000,
+    grossProfitScaled: 1619940,
+    effectiveMarginBps: 10319,
+    paidTotalScaled: 1000000,
+    balanceDueScaled: 2700000,
+    invoicingStatus: "not_invoiced",
+    externalInvoiceRef: null,
+    notesForCustomer: "Anticipo recibido en efectivo",
+    internalNotes: null,
+    version: 1,
+    createdAt: now - 900000,
+    updatedAt: now - 900000,
+    items: [
+      {
+        id: "si-1",
+        lineOrder: 1,
+        sourceType: "quotation",
+        quotationId: "q-1",
+        quotationRef: {
+          module: "quotations",
+          kind: "production",
+          id: "q-1",
+          icon: "🐉",
+          title: "Figura Dragón 15cm",
+          subtitle: "COT-D01-000001",
+          updatedAt: now - 1800000,
+        },
+        quotationTypeSnapshot: "production",
+        catalogItemId: null,
+        description: "Figura Dragón 15cm",
+        qtyScaled: 20000,
+        unitCostSnapshotScaled: 784858,
+        taxRateBps: 1600,
+        unitPriceWithoutTaxScaled: 1594828,
+        unitPriceWithTaxScaled: 1850000,
+        discountBps: 0,
+        lineCostTotalScaled: 1569716,
+        lineSubtotalWithoutTaxScaled: 3189656,
+        lineTaxScaled: 510344,
+        lineTotalWithTaxScaled: 3700000,
+        lineProfitScaled: 1619940,
+      },
+    ],
+    payments: [
+      {
+        id: "sp-1",
+        paymentDirection: "in",
+        paymentMethod: "cash",
+        amountScaled: 1000000,
+        referenceNumber: null,
+        paidAt: now - 900000,
+        notes: "Anticipo",
+      },
+    ],
+  },
+];
+
+const trash: TrashItemDto[] = [];
+
+function allRefs(): DocRef[] {
+  return [
+    ...quotations.map((q) => ({
+      module: "quotations",
+      kind: q.quotationType,
+      id: q.id,
+      icon: q.icon,
+      title: q.title,
+      subtitle: q.folio,
+      updatedAt: q.updatedAt,
+    })),
+    ...sales.map((s) => ({
+      module: "sales",
+      kind: s.status,
+      id: s.id,
+      icon: s.icon,
+      title: s.saleNoteFolio,
+      subtitle: s.customerNameSnapshot ?? null,
+      updatedAt: s.updatedAt,
+    })),
+    ...catalogItems.map((i) => ({
+      module: "catalog",
+      kind: "item",
+      id: i.id,
+      icon: i.icon,
+      title: i.name,
+      subtitle: i.itemKind,
+      updatedAt: i.updatedAt,
+    })),
+    ...machines.map((m) => ({
+      module: "catalog",
+      kind: "machine",
+      id: m.id,
+      icon: m.icon,
+      title: m.name,
+      subtitle: "Máquina",
+      updatedAt: m.updatedAt,
+    })),
+    ...rates.map((r) => ({
+      module: "catalog",
+      kind: "rate",
+      id: r.id,
+      icon: r.icon,
+      title: r.name,
+      subtitle: r.rateKind,
+      updatedAt: r.updatedAt,
+    })),
+    ...contacts.map((c) => ({
+      module: "contacts",
+      kind: c.contactType,
+      id: c.id,
+      icon: c.icon,
+      title: c.displayName,
+      subtitle: c.phone ?? null,
+      updatedAt: c.updatedAt,
+    })),
+  ];
+}
+
+export const mockTransport: IpcTransport = async <T>(
+  cmd: string,
+  args: Record<string, unknown> = {},
+): Promise<T> => {
+  switch (cmd) {
+    case "app_bootstrap":
+      return {
+        dbPath: `C:\\Users\\Demo\\AppData\\Roaming\\com.pingu.cotization\\pingu.db (${MOCK_MARKER})`,
+        settings,
+        units,
+        recentDocs: allRefs().slice(0, 10),
+      } as T;
+    case "list_recent_docs": {
+      const m = String(args.module || "");
+      return allRefs()
+        .filter((r) => r.module === m)
+        .sort((a, b) => b.updatedAt - a.updatedAt)
+        .slice(0, Number(args.limit || 5)) as T;
+    }
+    case "quick_find": {
+      const q = String(args.query || "").trim().toLowerCase();
+      const refs = allRefs();
+      return (q
+        ? refs.filter(
+            (r) =>
+              r.title.toLowerCase().includes(q) ||
+              (r.subtitle && r.subtitle.toLowerCase().includes(q)),
+          )
+        : refs
+      ).slice(0, 20) as T;
+    }
+    case "list_trash":
+      return [...trash] as T;
+    case "restore_doc":
+      return undefined as T;
+    case "get_settings":
+      return settings as T;
+    case "update_settings":
+      settings = { ...settings, ...(args.input as any), updatedAt: Date.now() };
+      return settings as T;
+    case "list_units":
+      return units as T;
+    case "list_contacts":
+      return contacts as T;
+    case "get_contact":
+      return (contacts.find((c) => c.id === args.id) ?? contacts[0]) as T;
+    case "create_contact": {
+      const inp = args.input as any;
+      const c: ContactDetailDto = {
+        id: `c-${Date.now()}`,
+        contactType: inp.contactType || "customer",
+        icon: inp.icon || "👤",
+        displayName: inp.displayName || "Nuevo contacto",
+        legalName: null,
+        taxId: null,
+        taxRegime: null,
+        email: null,
+        phone: null,
+        address: null,
+        notes: null,
+        isActive: true,
+        version: 1,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        quotations: [],
+        sales: [],
+      };
+      contacts.unshift(c);
+      return c as T;
+    }
+    case "update_contact": {
+      const idx = contacts.findIndex((c) => c.id === args.id);
+      if (idx >= 0) {
+        contacts[idx] = { ...contacts[idx], ...(args.input as any), updatedAt: Date.now() };
+        return contacts[idx] as T;
+      }
+      return contacts[0] as T;
+    }
+    case "delete_contact":
+      return undefined as T;
+    case "list_catalog_items": {
+      const k = args.kind as string | null;
+      return (k ? catalogItems.filter((i) => i.itemKind === k) : catalogItems) as T;
+    }
+    case "get_catalog_item":
+      return (catalogItems.find((i) => i.id === args.id) ?? catalogItems[0]) as T;
+    case "create_catalog_item": {
+      const inp = args.input as any;
+      const item: CatalogItemDetailDto = {
+        id: `item-${Date.now()}`,
+        ...inp,
+        icon: inp.icon || "📦",
+        salePriceWithTaxScaled: inp.salePriceWithoutTaxScaled || 0,
+        trackInventory: false,
+        minStockScaled: 0,
+        isActive: true,
+        version: 1,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        usedIn: [],
+      };
+      catalogItems.unshift(item);
+      return item as T;
+    }
+    case "update_catalog_item": {
+      const idx = catalogItems.findIndex((i) => i.id === args.id);
+      if (idx >= 0) {
+        catalogItems[idx] = { ...catalogItems[idx], ...(args.input as any), updatedAt: Date.now() };
+        return catalogItems[idx] as T;
+      }
+      return catalogItems[0] as T;
+    }
+    case "delete_catalog_item":
+      return undefined as T;
+    case "catalog_unit_cost":
+      return 2990 as T;
+    case "list_machines":
+      return machines as T;
+    case "get_machine":
+      return (machines.find((m) => m.id === args.id) ?? machines[0]) as T;
+    case "create_machine": {
+      const inp = args.input as any;
+      const m: MachineDto = {
+        id: `m-${Date.now()}`,
+        icon: inp.icon || "🖨️",
+        name: inp.name || "Nueva máquina",
+        model: inp.model ?? null,
+        powerWatts: inp.powerWatts || 150,
+        kwhCostOverrideScaled: null,
+        depreciationPerHourScaled: inp.depreciationPerHourScaled || 0,
+        maintenancePerHourScaled: inp.maintenancePerHourScaled || 0,
+        notes: null,
+        isActive: true,
+        version: 1,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      machines.unshift(m);
+      return m as T;
+    }
+    case "update_machine": {
+      const idx = machines.findIndex((m) => m.id === args.id);
+      if (idx >= 0) {
+        machines[idx] = { ...machines[idx], ...(args.input as any), updatedAt: Date.now() };
+        return machines[idx] as T;
+      }
+      return machines[0] as T;
+    }
+    case "delete_machine":
+      return undefined as T;
+    case "list_rates":
+      return rates as T;
+    case "get_rate":
+      return (rates.find((r) => r.id === args.id) ?? rates[0]) as T;
+    case "create_rate": {
+      const inp = args.input as any;
+      const r: LaborRateDto = {
+        id: `r-${Date.now()}`,
+        icon: inp.icon || "🔧",
+        ...inp,
+        isActive: true,
+        version: 1,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      rates.unshift(r);
+      return r as T;
+    }
+    case "update_rate": {
+      const idx = rates.findIndex((r) => r.id === args.id);
+      if (idx >= 0) {
+        rates[idx] = { ...rates[idx], ...(args.input as any), updatedAt: Date.now() };
+        return rates[idx] as T;
+      }
+      return rates[0] as T;
+    }
+    case "delete_rate":
+      return undefined as T;
+    case "list_quotations":
+      return quotations as T;
+    case "get_quotation":
+      return (quotations.find((q) => q.id === args.id) ?? quotations[0]) as T;
+    case "create_quotation": {
+      const qt = String(args.quotationType || "production") as any;
+      const q: QuotationDoc = {
+        ...quotations[0],
+        id: `q-${Date.now()}`,
+        folio: `COT-D01-00000${quotations.length + 1}`,
+        quotationType: qt,
+        icon: qt === "production" ? "🏭" : qt === "service" ? "🛠️" : "🛒",
+        title: "Sin título",
+        productLines: [],
+        materials: [],
+        supplies: [],
+        laborLines: [],
+        machineLines: [],
+        externalServices: [],
+        sales: [],
+      };
+      quotations.unshift(q);
+      return q as T;
+    }
+    case "calc_quotation": {
+      const d = args.draft as QuotationDraft;
+      const match = quotations.find((q) => q.id === d?.id) ?? quotations[0];
+      return {
+        productLines: [],
+        materialLineCosts: match.materials.map((m) => m.lineCostTotalScaled),
+        supplyLineCosts: match.supplies.map((s) => s.lineCostTotalScaled),
+        laborLineTotals: match.laborLines.map((l) => l.lineTotalScaled),
+        machineLines: match.machineLines.map((m) => ({
+          energyCostScaled: m.energyCostScaled,
+          wearCostScaled: m.wearCostScaled,
+          lineCostTotalScaled: m.lineCostTotalScaled,
+        })),
+        externalServiceCosts: match.externalServices.map((e) => e.lineCostTotalScaled),
+        productsSubtotalScaled: match.productsSubtotalScaled,
+        materialsCostScaled: match.materialsCostScaled,
+        suppliesCostScaled: match.suppliesCostScaled,
+        laborCostScaled: match.laborCostScaled,
+        machineEnergyCostScaled: match.machineEnergyCostScaled,
+        machineWearCostScaled: match.machineWearCostScaled,
+        externalServicesCostScaled: match.externalServicesCostScaled,
+        directCostTotalScaled: match.directCostTotalScaled,
+        profitAmountScaled: match.profitAmountScaled,
+        effectiveMarginBps: match.effectiveMarginBps,
+        subtotalBeforeDiscScaled: match.subtotalBeforeDiscScaled,
+        discountTotalScaled: match.discountTotalScaled,
+        calculatedTotalWithTaxScaled: match.calculatedTotalWithTaxScaled,
+        roundingAdjustmentScaled: match.roundingAdjustmentScaled,
+        subtotalWithoutTaxScaled: match.subtotalWithoutTaxScaled,
+        taxTotalScaled: match.taxTotalScaled,
+        totalWithTaxScaled: match.totalWithTaxScaled,
+        unitCostScaled: match.unitCostScaled,
+        unitPriceWithoutTaxScaled: match.unitPriceWithoutTaxScaled,
+        unitPriceWithTaxScaled: match.unitPriceWithTaxScaled,
+      } as T;
+    }
+    case "save_quotation": {
+      const draft = args.draft as QuotationDraft;
+      const idx = quotations.findIndex((q) => q.id === draft.id);
+      if (idx >= 0) {
+        quotations[idx] = {
+          ...quotations[idx],
+          title: draft.title,
+          icon: draft.icon || quotations[idx].icon,
+          quotationType: draft.quotationType,
+          status: draft.status,
+          contactId: draft.contactId ?? null,
+          isTemplate: draft.isTemplate,
+          updatedAt: Date.now(),
+        };
+        return quotations[idx] as T;
+      }
+      return quotations[0] as T;
+    }
+    case "duplicate_quotation":
+      return quotations[0] as T;
+    case "delete_quotation":
+      return undefined as T;
+    case "publish_quotation_as_product":
+      return quotations[0] as T;
+    case "list_sales":
+      return sales as T;
+    case "get_sale":
+      return (sales.find((s) => s.id === args.id) ?? sales[0]) as T;
+    case "create_sale_from_quotation":
+      return sales[0] as T;
+    case "add_sale_item_from_quotation":
+      return sales[0] as T;
+    case "add_sale_payment":
+      return sales[0] as T;
+    case "update_sale_meta":
+      return sales[0] as T;
+    case "delete_sale":
+      return undefined as T;
+    case "sales_summary":
+      return {
+        revenueWithoutTaxScaled: 3189656,
+        taxTotalScaled: 510344,
+        revenueWithTaxScaled: 3700000,
+        grossProfitScaled: 1619940,
+        receivablesScaled: 2700000,
+        count: 1,
+      } as T;
+    default:
+      throw new Error(`Unknown mock command: ${cmd}`);
+  }
+};

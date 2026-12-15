@@ -8,8 +8,11 @@ import {
   formatPercent,
   formatQty,
   type ContactDto,
+  type DocumentMode,
+  type DocumentSpecialAction,
   type InvoicingStatus,
   type PaymentMethod,
+  type PrintAudience,
   type QuotationSummaryDto,
   type SaleDoc,
   type SaleStatus,
@@ -18,9 +21,11 @@ import {
   Callout,
   DocRefChip,
   DocumentPageTemplate,
+  ImageAttachmentField,
   InternalPanel,
   MoneyInput,
   MoneyText,
+  PcBadge,
   PcButton,
   PcInlineInput,
   PropertyRow,
@@ -36,19 +41,24 @@ const route = useRoute();
 const router = useRouter();
 const { setPageMeta, setSaveStatus, refreshSidebar } = usePageShell();
 
+const mode = ref<DocumentMode>("view");
+const printAudience = ref<PrintAudience>("client");
+const saving = ref(false);
+const isEdit = computed(() => mode.value === "edit");
+
 const sale = ref<SaleDoc | null>(null);
 const contacts = ref<ContactDto[]>([]);
 const quotations = ref<QuotationSummaryDto[]>([]);
 const loading = ref(true);
 
-// Payment form
+// Payment form (special method)
 const payAmountScaled = ref(0);
 const payMethod = ref<PaymentMethod>("cash");
 const payRef = ref("");
 const payNotes = ref("");
 const showPayForm = ref(false);
 
-// Add quotation item modal
+// Add quotation item modal (special method)
 const addQModalOpen = ref(false);
 const addQId = ref<string | null>(null);
 const addQQtyScaled = ref(10000);
@@ -106,6 +116,39 @@ const linkedContactRef = computed(() => {
   };
 });
 
+const specialActions = computed<DocumentSpecialAction[]>(() => {
+  if (!sale.value) return [];
+  return [
+    {
+      id: "register-payment",
+      label: "Registrar pago",
+      icon: "💵",
+      onSelect: () => {
+        if (!sale.value) return;
+        payAmountScaled.value = sale.value.balanceDueScaled;
+        showPayForm.value = true;
+      },
+    },
+    {
+      id: "add-quotation",
+      label: "Agregar cotización",
+      icon: "📄",
+      onSelect: () => {
+        addQId.value = quotations.value[0]?.id ?? null;
+        addQQtyScaled.value = 10000;
+        addQModalOpen.value = true;
+      },
+    },
+  ];
+});
+
+function pillLabel(options: PillOption[], val: string) {
+  return options.find((o) => o.value === val)?.label ?? val;
+}
+function pillTone(options: PillOption[], val: string) {
+  return options.find((o) => o.value === val)?.tone ?? "neutral";
+}
+
 function syncMeta() {
   if (!sale.value) return;
   const s = sale.value;
@@ -141,17 +184,51 @@ async function load(id: string) {
   contacts.value = ct;
   quotations.value = qs;
   payAmountScaled.value = s.balanceDueScaled;
+  mode.value = route.query.mode === "edit" ? "edit" : "view";
   loading.value = false;
   syncMeta();
 }
 
-async function patchMeta(upd: Parameters<typeof api.sales.updateMeta>[1]) {
-  if (!sale.value) return;
+async function handleSave() {
+  if (!sale.value || saving.value) return;
+  saving.value = true;
   setSaveStatus("saving");
-  sale.value = await api.sales.updateMeta(sale.value.id, upd);
-  syncMeta();
-  setSaveStatus("saved");
-  refreshSidebar();
+  try {
+    sale.value = await api.sales.updateMeta(sale.value.id, {
+      icon: sale.value.icon,
+      contactId: sale.value.contactId ?? undefined,
+      clearContact: !sale.value.contactId,
+      status: sale.value.status,
+      invoicingStatus: sale.value.invoicingStatus,
+      notesForCustomer: sale.value.notesForCustomer ?? "",
+      imagePath: sale.value.imagePath ?? undefined,
+      clearImage: !sale.value.imagePath,
+    });
+    syncMeta();
+    setSaveStatus("saved");
+    refreshSidebar();
+    mode.value = "view";
+    if (route.query.mode === "edit") {
+      await router.replace({
+        path: `/ventas/${sale.value.id}`,
+        query: { mode: "view" },
+      });
+    }
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function handleCancel() {
+  if (!sale.value) return;
+  mode.value = "view";
+  if (route.query.mode === "edit") {
+    await router.replace({
+      path: `/ventas/${sale.value.id}`,
+      query: { mode: "view" },
+    });
+  }
+  await load(sale.value.id);
 }
 
 async function submitPayment() {
@@ -188,23 +265,42 @@ async function submitAddQuotation() {
 
 onMounted(() => load(String(route.params.id)));
 watch(
-  () => route.params.id,
-  (id) => {
+  () => [route.params.id, route.query.mode],
+  ([id]) => {
     if (id) load(String(id));
   },
 );
 </script>
 
 <template>
-  <div v-if="loading || !sale" class="p-10 text-sm text-pc-muted">Cargando nota de venta...</div>
+  <div v-if="loading || !sale" class="p-10 text-sm text-pc-muted">
+    Cargando nota de venta...
+  </div>
 
   <DocumentPageTemplate
     v-else
+    v-model:mode="mode"
+    v-model:print-audience="printAudience"
     :icon="sale.icon"
     :title="sale.saleNoteFolio"
     :subtitle="`Nota de venta · ${formatDateShort(sale.saleDate)}`"
     :readonly-title="true"
-    @update:icon="patchMeta({ icon: $event })"
+    :supports-client-print="true"
+    :can-duplicate="false"
+    :saving="saving"
+    :special-actions="specialActions"
+    :doc-ref="{
+      module: 'sales',
+      kind: sale.status,
+      id: sale.id,
+      icon: sale.icon,
+      title: sale.saleNoteFolio,
+      subtitle: sale.customerNameSnapshot ?? null,
+      updatedAt: sale.updatedAt,
+    }"
+    @update:icon="sale.icon = $event"
+    @save="handleSave"
+    @cancel="handleCancel"
   >
     <template #properties>
       <PropertyRow icon="📅" label="Fecha">
@@ -212,33 +308,51 @@ watch(
       </PropertyRow>
 
       <PropertyRow icon="👤" label="Cliente">
-        <div class="flex items-center gap-2 w-full">
+        <div v-if="isEdit" class="flex items-center gap-2 w-full">
           <div class="flex-1 min-w-0">
             <RelationPicker
               :model-value="sale.contactId"
               :options="contactOptions"
               placeholder="Público en general"
-              @update:model-value="patchMeta($event ? { contactId: $event } : { clearContact: true })"
+              @update:model-value="sale.contactId = $event"
             />
           </div>
           <DocRefChip v-if="linkedContactRef" :doc-ref="linkedContactRef" />
+        </div>
+        <div v-else class="px-2 text-sm text-pc-text">
+          <DocRefChip v-if="linkedContactRef" :doc-ref="linkedContactRef" />
+          <span v-else class="text-pc-muted">
+            {{ sale.customerNameSnapshot || "Público en general" }}
+          </span>
         </div>
       </PropertyRow>
 
       <PropertyRow icon="🚦" label="Estado">
         <SelectPill
+          v-if="isEdit"
           :model-value="sale.status"
           :options="STATUS_OPTIONS"
-          @update:model-value="patchMeta({ status: $event as SaleStatus })"
+          @update:model-value="sale.status = $event as SaleStatus"
         />
+        <div v-else class="px-2">
+          <PcBadge :tone="pillTone(STATUS_OPTIONS, sale.status)">
+            {{ pillLabel(STATUS_OPTIONS, sale.status) }}
+          </PcBadge>
+        </div>
       </PropertyRow>
 
       <PropertyRow icon="🏛️" label="Facturación (futura)">
         <SelectPill
+          v-if="isEdit"
           :model-value="sale.invoicingStatus"
           :options="INVOICING_OPTIONS"
-          @update:model-value="patchMeta({ invoicingStatus: $event as InvoicingStatus })"
+          @update:model-value="sale.invoicingStatus = $event as InvoicingStatus"
         />
+        <div v-else class="px-2">
+          <PcBadge :tone="pillTone(INVOICING_OPTIONS, sale.invoicingStatus)">
+            {{ pillLabel(INVOICING_OPTIONS, sale.invoicingStatus) }}
+          </PcBadge>
+        </div>
       </PropertyRow>
 
       <PropertyRow icon="💵" label="Pagado / Saldo">
@@ -255,10 +369,21 @@ watch(
 
       <PropertyRow icon="📝" label="Nota para cliente">
         <PcInlineInput
+          v-if="isEdit"
           :model-value="sale.notesForCustomer ?? ''"
           placeholder="Mensaje visible en la nota..."
           @update:model-value="sale.notesForCustomer = $event"
-          @blur="patchMeta({ notesForCustomer: sale.notesForCustomer ?? '' })"
+        />
+        <span v-else class="px-2 text-sm text-pc-text">
+          {{ sale.notesForCustomer || "—" }}
+        </span>
+      </PropertyRow>
+
+      <PropertyRow v-if="isEdit || sale.imagePath" icon="🖼️" label="Imagen">
+        <ImageAttachmentField
+          :model-value="sale.imagePath"
+          :readonly="!isEdit"
+          @update:model-value="sale.imagePath = $event"
         />
       </PropertyRow>
     </template>
@@ -268,6 +393,7 @@ watch(
       <div class="flex items-center justify-between border-b border-pc-border pb-1.5">
         <h2 class="text-base font-semibold text-pc-text">Conceptos de la Nota</h2>
         <PcButton
+          class="pc-no-print"
           size="sm"
           variant="soft"
           @click="addQId = quotations[0]?.id ?? null; addQQtyScaled = 10000; addQModalOpen = true"
@@ -296,7 +422,10 @@ watch(
             >
               <td class="py-2 px-2">
                 <div class="font-medium text-pc-text">{{ item.description }}</div>
-                <div v-if="item.quotationRef" class="mt-0.5">
+                <div
+                  v-if="item.quotationRef && (isEdit || printAudience === 'internal')"
+                  class="mt-0.5 pc-no-print"
+                >
                   <DocRefChip :doc-ref="item.quotationRef" :show-subtitle="true" />
                 </div>
               </td>
@@ -360,6 +489,7 @@ watch(
       <div class="flex items-center justify-between border-b border-pc-border pb-1.5">
         <h2 class="text-base font-semibold text-pc-text">💵 Pagos y Anticipos</h2>
         <PcButton
+          class="pc-no-print"
           size="sm"
           variant="ink"
           @click="payAmountScaled = sale.balanceDueScaled; showPayForm = !showPayForm"
@@ -370,12 +500,16 @@ watch(
 
       <div
         v-if="showPayForm"
-        class="bg-pc-sidebar border border-pc-border rounded-[8px] p-3 flex flex-wrap items-end gap-3"
+        class="pc-no-print bg-pc-sidebar border border-pc-border rounded-[8px] p-3 flex flex-wrap items-end gap-3"
       >
         <div class="w-32">
           <label class="block text-[11px] text-pc-muted mb-1">Monto</label>
           <div class="bg-pc-bg border border-pc-border rounded-[6px] px-1">
-            <MoneyInput :model-value="payAmountScaled" size="sm" @update:model-value="payAmountScaled = $event" />
+            <MoneyInput
+              :model-value="payAmountScaled"
+              size="sm"
+              @update:model-value="payAmountScaled = $event"
+            />
           </div>
         </div>
         <div>
@@ -429,30 +563,34 @@ watch(
       </div>
     </section>
 
-    <!-- Panel Interno de Ganancia Real -->
-    <InternalPanel
-      :direct-cost-total-scaled="sale.totalCostScaled"
-      :breakdown-items="[
-        { label: 'Costo real congelado', amountScaled: sale.totalCostScaled },
-        { label: 'Ingreso neto (s/IVA)', amountScaled: sale.subtotalWithoutTaxScaled },
-      ]"
-      :profit-margin-bps="sale.effectiveMarginBps"
-      :effective-margin-bps="sale.effectiveMarginBps"
-      :profit-amount-scaled="sale.grossProfitScaled"
-      :editable-margin="false"
-    />
+    <!-- Panel Interno de Ganancia Real (oculto en Versión Cliente) -->
+    <template #internal>
+      <InternalPanel
+        :direct-cost-total-scaled="sale.totalCostScaled"
+        :breakdown-items="[
+          { label: 'Costo real congelado', amountScaled: sale.totalCostScaled },
+          { label: 'Ingreso neto (s/IVA)', amountScaled: sale.subtotalWithoutTaxScaled },
+        ]"
+        :profit-margin-bps="sale.effectiveMarginBps"
+        :effective-margin-bps="sale.effectiveMarginBps"
+        :profit-amount-scaled="sale.grossProfitScaled"
+        :editable-margin="false"
+      />
+    </template>
 
     <!-- Modal agregar cotización a la nota -->
     <Teleport to="body">
       <div
         v-if="addQModalOpen"
-        class="fixed inset-0 z-50 bg-black/25 flex items-center justify-center px-4"
+        class="pc-no-print fixed inset-0 z-50 bg-black/25 flex items-center justify-center px-4"
         @click.self="addQModalOpen = false"
       >
         <div class="w-full max-w-[420px] bg-pc-bg border border-pc-border rounded-[10px] shadow-xl p-5 flex flex-col gap-4">
           <div class="flex items-center justify-between">
             <h3 class="text-base font-semibold text-pc-text">Agregar cotización a la nota</h3>
-            <button type="button" @click="addQModalOpen = false" class="text-pc-muted cursor-pointer">✕</button>
+            <button type="button" @click="addQModalOpen = false" class="text-pc-muted cursor-pointer">
+              ✕
+            </button>
           </div>
           <div class="flex flex-col gap-3">
             <div class="border border-pc-border rounded-[6px]">

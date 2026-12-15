@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { RouterLink } from "vue-router";
+import type { DocRef } from "@pingu/core-contracts";
 import PcBadge from "../atoms/PcBadge.vue";
+import { useDocumentActions } from "../composables/useDocumentActions";
 
 export interface ModuleHomeGroupItem {
   id: string;
@@ -11,6 +13,7 @@ export interface ModuleHomeGroupItem {
   badge?: string;
   badgeTone?: "blue" | "green" | "amber" | "red" | "neutral";
   to: string;
+  docRef?: DocRef;
 }
 
 export interface ModuleHomeGroup {
@@ -29,7 +32,19 @@ withDefaults(
   {},
 );
 
+const emit = defineEmits<{
+  (e: "changed"): void;
+}>();
+
 const viewMode = ref<"grouped" | "table">("grouped");
+const { openDocumentContextMenu } = useDocumentActions({
+  onChanged: () => emit("changed"),
+});
+
+function onItemMenu(event: MouseEvent, item: ModuleHomeGroupItem) {
+  if (!item.docRef) return;
+  openDocumentContextMenu(event, item.docRef);
+}
 </script>
 
 <template>
@@ -90,6 +105,7 @@ const viewMode = ref<"grouped" | "table">("grouped");
             v-for="item in group.items"
             :key="item.id"
             :to="item.to"
+            @contextmenu="item.docRef ? onItemMenu($event, item) : undefined"
             class="group flex items-center justify-between gap-2 px-2 py-1.5 -mx-2 rounded-[6px] hover:bg-pc-hover transition-colors"
           >
             <span class="flex items-center gap-2 min-w-0">
@@ -106,7 +122,16 @@ const viewMode = ref<"grouped" | "table">("grouped");
               <span v-if="item.meta" class="text-xs text-pc-muted tabular-nums">
                 {{ item.meta }}
               </span>
-              <span class="opacity-0 group-hover:opacity-100 text-xs text-pc-faint transition-opacity">
+              <button
+                v-if="item.docRef"
+                type="button"
+                title="Opciones"
+                @click.prevent.stop="onItemMenu($event, item)"
+                class="opacity-0 group-hover:opacity-100 px-1 py-0.5 rounded text-xs text-pc-faint hover:text-pc-text hover:bg-pc-active/60 transition-opacity cursor-pointer"
+              >
+                •••
+              </button>
+              <span v-else class="opacity-0 group-hover:opacity-100 text-xs text-pc-faint transition-opacity">
                 •••
               </span>
             </span>

@@ -10,6 +10,7 @@ pub use helpers::{meta_values, next_folio, record_outbox, soft_delete, Ctx, Meta
 pub use seed::{load_ctx, seed_if_empty};
 
 const MIGRATION_0001: &str = include_str!("../migrations/0001_init.sql");
+const MIGRATION_0002: &str = include_str!("../migrations/0002_document_images.sql");
 
 #[derive(Debug, Error)]
 pub enum DbError {
@@ -54,6 +55,12 @@ pub fn migrate(conn: &mut Connection) -> Result<(), DbError> {
         let tx = conn.transaction()?;
         tx.execute_batch(MIGRATION_0001)?;
         tx.execute_batch("PRAGMA user_version = 1;")?;
+        tx.commit()?;
+    }
+    if version < 2 {
+        let tx = conn.transaction()?;
+        tx.execute_batch(MIGRATION_0002)?;
+        tx.execute_batch("PRAGMA user_version = 2;")?;
         tx.commit()?;
     }
     Ok(())

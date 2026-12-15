@@ -371,6 +371,7 @@ export interface QuotationDoc {
   validUntil?: number | null;
   termsAndNotes?: string | null;
   internalNotes?: string | null;
+  imagePath?: string | null;
   version: number;
   createdAt: number;
   updatedAt: number;
@@ -462,6 +463,7 @@ export interface QuotationDraft {
   validUntil?: number | null;
   termsAndNotes?: string | null;
   internalNotes?: string | null;
+  imagePath?: string | null;
   productLines: QuotationProductLineDraft[];
   materials: QuotationMaterialDraft[];
   supplies: QuotationSupplyDraft[];
@@ -591,6 +593,7 @@ export interface SaleDoc {
   externalInvoiceRef?: string | null;
   notesForCustomer?: string | null;
   internalNotes?: string | null;
+  imagePath?: string | null;
   version: number;
   createdAt: number;
   updatedAt: number;
@@ -606,6 +609,8 @@ export interface SaleMetaUpdate {
   clearContact?: boolean;
   notesForCustomer?: string | null;
   internalNotes?: string | null;
+  imagePath?: string | null;
+  clearImage?: boolean;
 }
 
 export interface SalesKpiSummaryDto {

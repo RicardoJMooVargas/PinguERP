@@ -10,7 +10,7 @@ import {
 import { DocRefChip, usePageShell } from "@pingu/design-system";
 
 const router = useRouter();
-const { setPageMeta, refreshSidebar } = usePageShell();
+const { setPageMeta } = usePageShell();
 
 const businessName = ref("Mi Negocio");
 const recentDocs = ref<DocRef[]>([]);
@@ -23,19 +23,17 @@ const greeting = computed(() => {
 });
 
 async function quickQuotation(type: QuotationType) {
-  const q = await api.quotations.create(type, null);
-  refreshSidebar();
-  await router.push(`/cotizaciones/${q.id}`);
+  await router.push({
+    path: "/cotizaciones/nuevo",
+    query: { mode: "edit", type },
+  });
 }
 
 async function quickContact() {
-  const c = await api.contacts.create({
-    contactType: "customer",
-    icon: "👤",
-    displayName: "Nuevo cliente",
+  await router.push({
+    path: "/contactos/nuevo",
+    query: { mode: "edit", type: "customer" },
   });
-  refreshSidebar();
-  await router.push(`/contactos/${c.id}`);
 }
 
 onMounted(async () => {

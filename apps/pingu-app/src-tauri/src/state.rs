@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 use pingu_database::Ctx;
@@ -7,6 +8,7 @@ pub struct AppState {
     pub conn: Mutex<Connection>,
     pub ctx: Ctx,
     pub db_path: String,
+    pub attachments_dir: PathBuf,
 }
 
 impl AppState {

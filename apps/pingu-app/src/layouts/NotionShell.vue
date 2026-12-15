@@ -9,10 +9,12 @@ import {
   type TrashItemDto,
 } from "@pingu/core-contracts";
 import {
+  ContextMenu,
   QuickFindDialog,
   SidebarNav,
   TopBar,
   TrashDialog,
+  useContextMenu,
   usePageShell,
 } from "@pingu/design-system";
 
@@ -22,8 +24,11 @@ const props = defineProps<{
 
 const router = useRouter();
 const { state, refreshSidebar } = usePageShell();
+const { state: ctxMenu, closeContextMenu } = useContextMenu();
 
 const sidebarCollapsed = ref(false);
+const sidebarPeekOpen = ref(false);
+let peekCloseTimer: ReturnType<typeof setTimeout> | null = null;
 const recentByModule = ref<Record<string, DocRef[]>>({});
 const menuOpen = ref(false);
 
@@ -67,6 +72,47 @@ function onGlobalKeydown(e: KeyboardEvent) {
   }
 }
 
+function openPeek() {
+  if (peekCloseTimer) {
+    clearTimeout(peekCloseTimer);
+    peekCloseTimer = null;
+  }
+  if (sidebarCollapsed.value) {
+    sidebarPeekOpen.value = true;
+  }
+}
+
+function scheduleClosePeek() {
+  if (peekCloseTimer) {
+    clearTimeout(peekCloseTimer);
+  }
+  peekCloseTimer = setTimeout(() => {
+    peekCloseTimer = null;
+    if (!ctxMenu.open) {
+      sidebarPeekOpen.value = false;
+    }
+  }, 200);
+}
+
+watch(sidebarCollapsed, (collapsed) => {
+  if (!collapsed) {
+    if (peekCloseTimer) {
+      clearTimeout(peekCloseTimer);
+      peekCloseTimer = null;
+    }
+    sidebarPeekOpen.value = false;
+  }
+});
+
+watch(
+  () => ctxMenu.open,
+  (isOpen, wasOpen) => {
+    if (wasOpen && !isOpen && sidebarCollapsed.value && sidebarPeekOpen.value) {
+      scheduleClosePeek();
+    }
+  },
+);
+
 watch(() => state.sidebarRefreshTick, loadRecent);
 
 onMounted(() => {
@@ -75,20 +121,34 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  if (peekCloseTimer) {
+    clearTimeout(peekCloseTimer);
+  }
   window.removeEventListener("keydown", onGlobalKeydown);
 });
 </script>
 
 <template>
-  <div class="h-screen w-screen overflow-hidden flex bg-pc-bg text-pc-text">
+  <div class="h-screen w-screen overflow-hidden flex bg-pc-bg text-pc-text print:h-auto print:overflow-visible print:block">
+    <div
+      v-if="sidebarCollapsed"
+      class="pc-no-print fixed left-0 top-11 bottom-0 w-3.5 z-30"
+      @mouseenter="openPeek"
+      @mouseleave="scheduleClosePeek"
+    />
+
     <SidebarNav
       :modules="modules"
       :recent-by-module="recentByModule"
       :collapsed="sidebarCollapsed"
+      :peek-open="sidebarPeekOpen"
       @toggle-collapse="sidebarCollapsed = !sidebarCollapsed"
       @open-quick-find="quickFindOpen = true"
       @open-trash="openTrash"
       @created="loadRecent"
+      @changed="loadRecent"
+      @peek-enter="openPeek"
+      @peek-leave="scheduleClosePeek"
     />
 
     <div class="flex-1 min-w-0 flex flex-col h-full">
@@ -97,6 +157,8 @@ onUnmounted(() => {
         :sidebar-collapsed="sidebarCollapsed"
         :save-status="state.saveStatus"
         @expand-sidebar="sidebarCollapsed = false"
+        @peek-enter="openPeek"
+        @peek-leave="scheduleClosePeek"
       >
         <template #actions>
           <div v-if="state.menuActions.length > 0" class="relative">
@@ -147,6 +209,16 @@ onUnmounted(() => {
       :items="trashItems"
       @close="trashOpen = false"
       @restore="onRestore"
+    />
+
+    <ContextMenu
+      :open="ctxMenu.open"
+      :x="ctxMenu.x"
+      :y="ctxMenu.y"
+      :header="ctxMenu.header"
+      :quick-actions="ctxMenu.quickActions"
+      :items="ctxMenu.items"
+      @close="closeContextMenu"
     />
   </div>
 </template>

@@ -56,7 +56,7 @@ const emit = defineEmits<{
               type="button"
               title="Quitar línea"
               @click="emit('remove', idx)"
-              class="opacity-0 group-hover:opacity-100 w-6 h-6 inline-flex items-center justify-center rounded text-xs text-pc-faint hover:text-pc-danger hover:bg-pc-danger-bg transition-opacity cursor-pointer"
+              class="w-6 h-6 inline-flex items-center justify-center rounded-[5px] text-xs text-pc-muted/75 hover:text-pc-danger hover:bg-pc-danger-bg transition-colors cursor-pointer"
             >
               ✕
             </button>

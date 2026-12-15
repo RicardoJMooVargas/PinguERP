@@ -55,6 +55,12 @@ export const api = {
     restoreDoc: (module: string, kind: string | null | undefined, id: string) =>
       call<void>("restore_doc", { module, kind: kind ?? null, id }),
   },
+  attachments: {
+    save: (bytes: number[], ext: string) =>
+      call<string>("attachment_save", { bytes, ext }),
+    readDataUrl: (relPath: string) =>
+      call<string | null>("attachment_read_data_url", { relPath }),
+  },
   settings: {
     get: () => call<WorkspaceSettingsDto>("get_settings"),
     update: (input: UpdateSettingsInput) =>

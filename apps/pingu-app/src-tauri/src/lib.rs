@@ -16,11 +16,14 @@ pub fn run() {
             std::fs::create_dir_all(&dir)?;
             let db_path = dir.join("pingu.db");
             let db_path_str = db_path.to_string_lossy().to_string();
+            let attachments_dir = dir.join("attachments");
+            std::fs::create_dir_all(&attachments_dir)?;
             let (conn, ctx) = pingu_database::init_db(&db_path)?;
             app.manage(AppState {
                 conn: Mutex::new(conn),
                 ctx,
                 db_path: db_path_str,
+                attachments_dir,
             });
             Ok(())
         })
@@ -30,6 +33,8 @@ pub fn run() {
             commands::app::list_recent_docs,
             commands::app::list_trash,
             commands::app::restore_doc,
+            commands::attachments::attachment_save,
+            commands::attachments::attachment_read_data_url,
             commands::settings::get_settings,
             commands::settings::update_settings,
             commands::settings::list_units,

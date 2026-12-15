@@ -17,7 +17,7 @@ import {
 } from "@pingu/design-system";
 
 const router = useRouter();
-const { setPageMeta, refreshSidebar } = usePageShell();
+const { setPageMeta } = usePageShell();
 
 const quotations = ref<QuotationSummaryDto[]>([]);
 
@@ -42,6 +42,15 @@ const groups = computed<ModuleHomeGroup[]>(() => {
         badge: STATUS_BADGE[q.status]?.label ?? q.status,
         badgeTone: STATUS_BADGE[q.status]?.tone ?? "neutral",
         to: `/cotizaciones/${q.id}`,
+        docRef: {
+          module: "quotations",
+          kind: q.quotationType,
+          id: q.id,
+          icon: q.icon,
+          title: q.title,
+          subtitle: q.folio,
+          updatedAt: q.updatedAt,
+        },
       })),
   });
 
@@ -57,9 +66,10 @@ async function load() {
 }
 
 async function createQuotation(type: QuotationType) {
-  const created = await api.quotations.create(type, null);
-  refreshSidebar();
-  await router.push(`/cotizaciones/${created.id}`);
+  await router.push({
+    path: "/cotizaciones/nuevo",
+    query: { mode: "edit", type },
+  });
 }
 
 onMounted(() => {
@@ -76,6 +86,7 @@ onMounted(() => {
     title="Cotizaciones"
     description="Cotiza venta directa de productos, fabricación por lote/pieza o servicios, y convierte a ventas en 1 clic"
     :groups="groups"
+    @changed="load"
   >
     <template #actions>
       <PcButton variant="soft" size="sm" @click="createQuotation('product_sale')">

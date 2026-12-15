@@ -10,11 +10,27 @@ import {
   PropertyRow,
   RoundingControl,
   usePageShell,
+  useTheme,
+  type ThemeColorMode,
 } from "@pingu/design-system";
 
 const { setPageMeta, setSaveStatus } = usePageShell();
+const {
+  state: themeState,
+  presets: themePresets,
+  setMode: setThemeMode,
+  setPreset: setThemePreset,
+  setCustomHex: setThemeCustomHex,
+} = useTheme();
+
+const THEME_MODES: { id: ThemeColorMode; label: string; icon: string }[] = [
+  { id: "light", label: "Claro", icon: "☀️" },
+  { id: "dark", label: "Oscuro", icon: "🌙" },
+  { id: "system", label: "Automático del sistema", icon: "🖥️" },
+];
 
 const loading = ref(true);
+const saving = ref(false);
 const dbPath = ref("");
 const syncMode = ref("local_only");
 
@@ -51,11 +67,22 @@ function scheduleSave() {
   }, 600);
 }
 
-onMounted(async () => {
-  setPageMeta({
-    breadcrumbs: [{ icon: "⚙️", label: "Configuración" }],
-    saveStatus: "idle",
-  });
+async function saveNow() {
+  if (saving.value) return;
+  saving.value = true;
+  setSaveStatus("saving");
+  try {
+    await api.settings.update(form.value);
+    setSaveStatus("saved");
+  } catch (e) {
+    console.error(e);
+    setSaveStatus("idle");
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function loadSettings() {
   const boot = await api.app.bootstrap();
   dbPath.value = boot.dbPath;
   syncMode.value = boot.settings.syncMode;
@@ -74,6 +101,14 @@ onMounted(async () => {
     defaultRoundingTarget: boot.settings.defaultRoundingTarget,
     noteFooterText: boot.settings.noteFooterText ?? "",
   };
+}
+
+onMounted(async () => {
+  setPageMeta({
+    breadcrumbs: [{ icon: "⚙️", label: "Configuración" }],
+    saveStatus: "idle",
+  });
+  await loadSettings();
   loading.value = false;
 });
 </script>
@@ -83,11 +118,17 @@ onMounted(async () => {
 
   <DocumentPageTemplate
     v-else
+    mode="edit"
     icon="⚙️"
     title="Configuración del Espacio Local"
     subtitle="Valores predeterminados para cotizaciones, notas de venta y almacenamiento local"
     :readonly-title="true"
     :editable-icon="false"
+    :can-duplicate="false"
+    :can-delete="false"
+    :saving="saving"
+    @save="saveNow"
+    @cancel="loadSettings"
   >
     <template #properties>
       <PropertyRow icon="🏢" label="Nombre comercial">
@@ -126,6 +167,78 @@ onMounted(async () => {
         />
       </PropertyRow>
     </template>
+
+    <!-- Apariencia y Temas Dinámicos -->
+    <section class="flex flex-col gap-2">
+      <h2 class="text-base font-semibold text-pc-text border-b border-pc-border pb-1.5">
+        🎨 Apariencia y Temas Dinámicos
+      </h2>
+      <div class="flex flex-col gap-1">
+        <PropertyRow icon="🌗" label="Modo de color">
+          <div class="flex flex-wrap items-center gap-1.5 px-1">
+            <button
+              v-for="m in THEME_MODES"
+              :key="m.id"
+              type="button"
+              @click="setThemeMode(m.id)"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] border text-xs font-medium transition-colors cursor-pointer"
+              :class="
+                themeState.mode === m.id
+                  ? 'bg-pc-accent-soft border-pc-accent text-pc-accent-strong'
+                  : 'bg-pc-bg border-pc-border text-pc-muted hover:bg-pc-hover hover:text-pc-text'
+              "
+            >
+              <span>{{ m.icon }}</span>
+              <span>{{ m.label }}</span>
+            </button>
+          </div>
+        </PropertyRow>
+
+        <PropertyRow icon="🎨" label="Tema dinámico">
+          <div class="flex flex-wrap items-center gap-2 px-1 py-0.5">
+            <button
+              v-for="p in themePresets"
+              :key="p.id"
+              type="button"
+              @click="setThemePreset(p.id)"
+              class="inline-flex items-center gap-2 px-2.5 py-1 rounded-[7px] border text-xs font-medium transition-colors cursor-pointer"
+              :class="
+                themeState.preset === p.id
+                  ? 'bg-pc-accent-soft border-pc-accent text-pc-accent-strong'
+                  : 'bg-pc-bg border-pc-border text-pc-text hover:bg-pc-hover'
+              "
+            >
+              <span
+                class="w-3.5 h-3.5 rounded-full border border-black/15 shrink-0"
+                :style="{ backgroundColor: p.swatch }"
+              />
+              <span>{{ p.name }}</span>
+            </button>
+
+            <label
+              class="relative inline-flex items-center gap-2 px-2.5 py-1 rounded-[7px] border text-xs font-medium transition-colors cursor-pointer"
+              :class="
+                themeState.preset === 'custom'
+                  ? 'bg-pc-accent-soft border-pc-accent text-pc-accent-strong'
+                  : 'bg-pc-bg border-pc-border text-pc-text hover:bg-pc-hover'
+              "
+            >
+              <span
+                class="w-3.5 h-3.5 rounded-full border border-black/15 shrink-0"
+                :style="{ backgroundColor: themeState.customHex }"
+              />
+              <span>Personalizado</span>
+              <input
+                type="color"
+                :value="themeState.customHex"
+                @input="setThemeCustomHex(($event.target as HTMLInputElement).value)"
+                class="absolute inset-0 opacity-0 cursor-pointer w-full h-full border-0 p-0"
+              />
+            </label>
+          </div>
+        </PropertyRow>
+      </div>
+    </section>
 
     <!-- Precios, Beneficio e Impuestos -->
     <section class="flex flex-col gap-2">

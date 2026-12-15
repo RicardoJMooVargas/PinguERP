@@ -6,6 +6,7 @@ import { module as modSales } from "@pingu/mod-sales";
 import { module as modCatalog } from "@pingu/mod-catalog";
 import { module as modContacts } from "@pingu/mod-contacts";
 import { module as modSettings } from "@pingu/mod-settings";
+import { initTheme } from "@pingu/design-system";
 import "./styles/main.css";
 import App from "./App.vue";
 import { buildRouter } from "./router";
@@ -20,6 +21,7 @@ const sidebarModules: ErpUiModule[] = [
 const allModules: ErpUiModule[] = [...sidebarModules, modSettings];
 
 async function bootstrap() {
+  initTheme();
   if (import.meta.env.DEV && !("__TAURI_INTERNALS__" in window)) {
     const { mockTransport } = await import("./dev/mock-ipc");
     setIpcTransport(mockTransport);

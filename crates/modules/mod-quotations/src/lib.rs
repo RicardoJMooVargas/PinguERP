@@ -186,6 +186,7 @@ pub struct QuotationDoc {
     pub valid_until: Option<i64>,
     pub terms_and_notes: Option<String>,
     pub internal_notes: Option<String>,
+    pub image_path: Option<String>,
     pub version: i64,
     pub created_at: i64,
     pub updated_at: i64,
@@ -292,6 +293,8 @@ pub struct QuotationDraft {
     pub valid_until: Option<i64>,
     pub terms_and_notes: Option<String>,
     pub internal_notes: Option<String>,
+    #[serde(default)]
+    pub image_path: Option<String>,
     pub product_lines: Vec<QuotationProductLineDraft>,
     pub materials: Vec<QuotationMaterialDraft>,
     pub supplies: Vec<QuotationSupplyDraft>,
@@ -445,7 +448,7 @@ pub fn get(conn: &Connection, ctx: &Ctx, id: &str) -> Result<QuotationDoc, Quota
                     q.unit_cost_scaled, q.unit_price_without_tax_scaled, q.unit_price_with_tax_scaled,
                     q.published_catalog_item_id, ci.name,
                     q.valid_until, q.terms_and_notes, q.internal_notes,
-                    q.version, q.created_at, q.updated_at
+                    q.version, q.created_at, q.updated_at, q.image_path
              FROM quotations q
              LEFT JOIN contacts c ON c.id = q.contact_id AND c.deleted_at IS NULL
              LEFT JOIN catalog_items ci ON ci.id = q.published_catalog_item_id AND ci.deleted_at IS NULL
@@ -506,6 +509,7 @@ pub fn get(conn: &Connection, ctx: &Ctx, id: &str) -> Result<QuotationDoc, Quota
                     valid_until: r.get(38)?,
                     terms_and_notes: r.get(39)?,
                     internal_notes: r.get(40)?,
+                    image_path: r.get(44)?,
                     version: r.get(41)?,
                     created_at: r.get(42)?,
                     updated_at: r.get(43)?,
@@ -841,12 +845,13 @@ pub fn save(
              valid_until = ?34,
              terms_and_notes = ?35,
              internal_notes = ?36,
-             updated_at = ?37,
-             hlc_timestamp = ?38,
-             device_id = ?39,
+             image_path = ?37,
+             updated_at = ?38,
+             hlc_timestamp = ?39,
+             device_id = ?40,
              version = version + 1,
              sync_status = 'pending'
-         WHERE workspace_id = ?40 AND id = ?41 AND deleted_at IS NULL",
+         WHERE workspace_id = ?41 AND id = ?42 AND deleted_at IS NULL",
         params![
             draft.quotation_type,
             draft.icon,
@@ -884,6 +889,7 @@ pub fn save(
             draft.valid_until,
             draft.terms_and_notes,
             draft.internal_notes,
+            draft.image_path,
             meta.now,
             meta.hlc,
             meta.device_id,
@@ -1394,6 +1400,7 @@ pub fn duplicate(
         valid_until: src.valid_until,
         terms_and_notes: src.terms_and_notes,
         internal_notes: src.internal_notes,
+        image_path: src.image_path,
         product_lines: src
             .product_lines
             .into_iter()

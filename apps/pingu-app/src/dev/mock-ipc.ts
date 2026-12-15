@@ -17,6 +17,7 @@ import type {
 export const MOCK_MARKER = "__PINGU_DEV_MOCK_ONLY__";
 
 const now = Date.now();
+const mockAttachments = new Map<string, string>();
 
 let settings: WorkspaceSettingsDto = {
   id: "ws-1",
@@ -727,6 +728,7 @@ export const mockTransport: IpcTransport = async <T>(
           status: draft.status,
           contactId: draft.contactId ?? null,
           isTemplate: draft.isTemplate,
+          imagePath: draft.imagePath ?? null,
           updatedAt: Date.now(),
         };
         return quotations[idx] as T;
@@ -749,8 +751,27 @@ export const mockTransport: IpcTransport = async <T>(
       return sales[0] as T;
     case "add_sale_payment":
       return sales[0] as T;
-    case "update_sale_meta":
-      return sales[0] as T;
+    case "update_sale_meta": {
+      const s = sales.find((x) => x.id === args.saleId) ?? sales[0];
+      const upd = (args.upd ?? {}) as Record<string, any>;
+      if (upd.clearImage) s.imagePath = null;
+      else if (upd.imagePath !== undefined) s.imagePath = upd.imagePath;
+      return s as T;
+    }
+    case "attachment_save": {
+      const bytes = (args.bytes as number[]) ?? [];
+      const ext = String(args.ext || "webp");
+      const key = `attachments/mock-${Date.now()}-${bytes.length}.${ext}`;
+      let bin = "";
+      for (const b of bytes) bin += String.fromCharCode(b);
+      const mime = ext === "jpg" ? "image/jpeg" : `image/${ext}`;
+      mockAttachments.set(key, `data:${mime};base64,${btoa(bin)}`);
+      return key as T;
+    }
+    case "attachment_read_data_url": {
+      const rel = String(args.relPath || "");
+      return (mockAttachments.get(rel) ?? null) as T;
+    }
     case "delete_sale":
       return undefined as T;
     case "sales_summary":

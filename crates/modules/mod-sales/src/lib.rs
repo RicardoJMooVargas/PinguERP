@@ -97,6 +97,7 @@ pub struct SaleDoc {
     pub external_invoice_ref: Option<String>,
     pub notes_for_customer: Option<String>,
     pub internal_notes: Option<String>,
+    pub image_path: Option<String>,
     pub version: i64,
     pub created_at: i64,
     pub updated_at: i64,
@@ -114,6 +115,10 @@ pub struct SaleMetaUpdate {
     pub clear_contact: Option<bool>,
     pub notes_for_customer: Option<String>,
     pub internal_notes: Option<String>,
+    #[serde(default)]
+    pub image_path: Option<String>,
+    #[serde(default)]
+    pub clear_image: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -182,7 +187,7 @@ pub fn get(conn: &Connection, ctx: &Ctx, id: &str) -> Result<SaleDoc, SaleError>
                     discount_total_scaled, tax_total_scaled, rounding_adjustment_scaled,
                     total_with_tax_scaled, gross_profit_scaled, paid_total_scaled,
                     invoicing_status, external_invoice_ref, notes_for_customer,
-                    internal_notes, version, created_at, updated_at
+                    internal_notes, version, created_at, updated_at, image_path
              FROM sales
              WHERE workspace_id = ?1 AND id = ?2 AND deleted_at IS NULL",
             params![ctx.workspace_id, id],
@@ -219,6 +224,7 @@ pub fn get(conn: &Connection, ctx: &Ctx, id: &str) -> Result<SaleDoc, SaleError>
                     external_invoice_ref: r.get(16)?,
                     notes_for_customer: r.get(17)?,
                     internal_notes: r.get(18)?,
+                    image_path: r.get(22)?,
                     version: r.get(19)?,
                     created_at: r.get(20)?,
                     updated_at: r.get(21)?,
@@ -408,15 +414,24 @@ pub fn create_from_quotation(
         None => Some("Público en general".to_string()),
     };
 
+    let inherited_image_path: Option<String> = tx
+        .query_row(
+            "SELECT image_path FROM quotations WHERE workspace_id = ?1 AND id = ?2 AND deleted_at IS NULL",
+            params![ctx.workspace_id, quotation_id],
+            |r| r.get(0),
+        )
+        .ok()
+        .flatten();
+
     tx.execute(
         "INSERT INTO sales (
             id, workspace_id, sale_note_folio, icon, contact_id, customer_name_snapshot,
-            sale_date, status, invoicing_status, created_by_user_id,
+            sale_date, status, invoicing_status, image_path, created_by_user_id,
             created_at, updated_at, hlc_timestamp, version, device_id, sync_status
         ) VALUES (
             ?1, ?2, ?3, '🧾', ?4, ?5,
-            ?6, 'open', 'not_invoiced', ?7,
-            ?6, ?6, ?8, 1, ?9, 'pending'
+            ?6, 'open', 'not_invoiced', ?7, ?8,
+            ?6, ?6, ?9, 1, ?10, 'pending'
         )",
         params![
             sale_id,
@@ -425,6 +440,7 @@ pub fn create_from_quotation(
             contact_id,
             customer_name_snapshot,
             meta.now,
+            inherited_image_path,
             ctx.user_id,
             meta.hlc,
             meta.device_id,
@@ -662,6 +678,14 @@ pub fn update_meta(
         None => Some("Público en general".to_string()),
     };
 
+    let next_image_path = if upd.clear_image.unwrap_or(false) {
+        None
+    } else if upd.image_path.is_some() {
+        upd.image_path
+    } else {
+        current.image_path
+    };
+
     tx.execute(
         "UPDATE sales
          SET icon = COALESCE(?1, icon),
@@ -671,12 +695,13 @@ pub fn update_meta(
              customer_name_snapshot = ?5,
              notes_for_customer = COALESCE(?6, notes_for_customer),
              internal_notes = COALESCE(?7, internal_notes),
-             updated_at = ?8,
-             hlc_timestamp = ?9,
-             device_id = ?10,
+             image_path = ?8,
+             updated_at = ?9,
+             hlc_timestamp = ?10,
+             device_id = ?11,
              version = version + 1,
              sync_status = 'pending'
-         WHERE workspace_id = ?11 AND id = ?12 AND deleted_at IS NULL",
+         WHERE workspace_id = ?12 AND id = ?13 AND deleted_at IS NULL",
         params![
             upd.icon,
             upd.status,
@@ -685,6 +710,7 @@ pub fn update_meta(
             next_customer_name,
             upd.notes_for_customer,
             upd.internal_notes,
+            next_image_path,
             meta.now,
             meta.hlc,
             meta.device_id,
@@ -775,6 +801,7 @@ mod tests {
             valid_until: None,
             terms_and_notes: None,
             internal_notes: None,
+            image_path: None,
             product_lines: vec![],
             materials: vec![QuotationMaterialDraft {
                 id: None,

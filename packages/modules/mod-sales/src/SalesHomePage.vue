@@ -83,6 +83,15 @@ const groups = computed<ModuleHomeGroup[]>(() => {
         badge: s.balanceDueScaled > 0 ? `Saldo ${formatMoney(s.balanceDueScaled)}` : "Liquidada",
         badgeTone: s.balanceDueScaled > 0 ? "amber" : "green",
         to: `/ventas/${s.id}`,
+        docRef: {
+          module: "sales",
+          kind: s.status,
+          id: s.id,
+          icon: s.icon,
+          title: s.saleNoteFolio,
+          subtitle: s.customerNameSnapshot ?? null,
+          updatedAt: s.updatedAt,
+        },
       })),
   });
   return [
@@ -142,6 +151,7 @@ onMounted(() => {
     title="Ventas y Notas"
     description="Notas de venta generadas desde cotizaciones, control de abonos y ganancia bruta real"
     :groups="groups"
+    @changed="load"
   >
     <template #actions>
       <PcButton variant="ink" size="sm" @click="openModal">

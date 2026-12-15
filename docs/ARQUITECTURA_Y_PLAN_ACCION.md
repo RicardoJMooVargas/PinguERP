@@ -14,7 +14,15 @@ El sistema separa estrictamente la **infraestructura interna** (base de datos lo
 - **Persistencia 100% Local:** SQLite 3 en modo `WAL` + búsqueda instantánea `FTS5` + respaldos locales cifrados (`.pingubak`).
 - **Sincronización Opcional a la Nube:** Motor Push/Pull en segundo plano (`Outbox + HLC`) desactivable por completo (*Modo Air-Gapped* vs *Modo Híbrido Cloud*).
 - **Permisos Atómicos Offline:** Motor `RBAC + Overrides (ALLOW/DENY) + Scopes ABAC` + auditoría local y revalidación en la nube.
-- **Design System Atómico:** Componentes Vue 3 adaptativos entre escritorio (`compact`) y Android (`touch`).
+- **Design System Atómico y Entidad Base `Document`:** Componentes Vue 3 adaptativos entre escritorio (`compact`) y Android (`touch`), construidos sobre una entidad unificada de **Documento** (`DocumentPageTemplate` + `useDocumentActions` + `ContextMenu` + `SidebarNav`) compartida por Cotizaciones, Ventas, Catálogo y Contactos:
+  - **Propiedades base:** `id` (nulo/vacío mientras no se guarda), `icon`, `title`, `subtitle`, metadatos/propiedades estándar (`PropertyRow`: estado, tipo, etiquetas, descripción) y referencia universal (`DocRef`).
+  - **Métodos genéricos universales:**
+    - **`ver` (`mode="view"`):** Visualización de lectura lista para imprimir (`@media print`), con selector **👤 Versión Cliente** (oculta costos internos y `% beneficio`) vs **🔒 Versión Completa** en Cotizaciones y Notas de Venta.
+    - **`editar` (`mode="edit"`):** Activa edición completa de todos los campos del documento con guardado/cancelación explícitos.
+    - **`crear` (`/<modulo>/nuevo?mode=edit`):** Abre un documento vacío en memoria (`id = null`) en modo edición; solo se persiste en SQLite al guardar.
+    - **`duplicar` (`/<modulo>/nuevo?mode=edit&from=:id`):** Crea un nuevo documento sin `id` en memoria pre-rellenado con los datos del documento origen en modo edición.
+    - **`eliminar`:** Envío a papelera (borrado lógico `deleted_at`) con restauración desde la Papelera.
+  - **Métodos especiales por módulo:** Acciones propias del dominio (ej. *Registrar venta*, *Publicar como producto*, *Registrar pago*, *Agregar cotización*, *Nueva cotización para este contacto*) desacopladas de los métodos genéricos; se muestran en la barra de acciones del documento y en la sección inferior del menú contextual (mostrando *"Sin Opciones"* si el documento no define métodos especiales).
 
 ### B. Módulos de Listas y Configuración (Catálogos Base)
 1. **`mod-catalog` (Listas de Productos, Materiales, Insumos, Máquinas y Servicios):**

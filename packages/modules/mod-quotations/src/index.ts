@@ -18,6 +18,11 @@ export const module: ErpUiModule = {
       component: QuotationsHomePage,
     },
     {
+      path: "/cotizaciones/nuevo",
+      name: "quotation-new",
+      component: QuotationDocPage,
+    },
+    {
       path: "/cotizaciones/:id",
       name: "quotation-doc",
       component: QuotationDocPage,
@@ -31,24 +36,21 @@ export const module: ErpUiModule = {
       label: "Cotización de Producción",
       icon: "🏭",
       async run() {
-        const created = await api.quotations.create("production", null);
-        return `/cotizaciones/${created.id}`;
+        return "/cotizaciones/nuevo?mode=edit&type=production";
       },
     },
     {
       label: "Cotización de Productos",
       icon: "🛒",
       async run() {
-        const created = await api.quotations.create("product_sale", null);
-        return `/cotizaciones/${created.id}`;
+        return "/cotizaciones/nuevo?mode=edit&type=product_sale";
       },
     },
     {
       label: "Cotización de Servicio",
       icon: "🛠️",
       async run() {
-        const created = await api.quotations.create("service", null);
-        return `/cotizaciones/${created.id}`;
+        return "/cotizaciones/nuevo?mode=edit&type=service";
       },
     },
   ],

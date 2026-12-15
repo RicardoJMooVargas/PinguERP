@@ -18,7 +18,7 @@ import {
 } from "@pingu/design-system";
 
 const router = useRouter();
-const { setPageMeta, refreshSidebar } = usePageShell();
+const { setPageMeta } = usePageShell();
 
 const items = ref<CatalogItemDto[]>([]);
 const machines = ref<MachineDto[]>([]);
@@ -37,6 +37,15 @@ const groups = computed<ModuleHomeGroup[]>(() => {
             ? formatMoney(i.salePriceWithTaxScaled)
             : `${formatMoney(i.purchaseCostScaled)} / ${i.purchaseUnitId}`,
         to: `/catalogo/item/${i.id}`,
+        docRef: {
+          module: "catalog",
+          kind: "item",
+          id: i.id,
+          icon: i.icon,
+          title: i.name,
+          subtitle: i.itemKind,
+          updatedAt: i.updatedAt,
+        },
       }));
 
   return [
@@ -53,6 +62,15 @@ const groups = computed<ModuleHomeGroup[]>(() => {
         title: m.name,
         meta: `${m.powerWatts} W`,
         to: `/catalogo/maquina/${m.id}`,
+        docRef: {
+          module: "catalog",
+          kind: "machine",
+          id: m.id,
+          icon: m.icon,
+          title: m.name,
+          subtitle: "Máquina",
+          updatedAt: m.updatedAt,
+        },
       })),
     },
     {
@@ -64,6 +82,15 @@ const groups = computed<ModuleHomeGroup[]>(() => {
         title: r.name,
         meta: `${formatMoney(r.rateCostScaled)}${r.billingMode === "hourly" ? "/h" : ""}`,
         to: `/catalogo/tarifa/${r.id}`,
+        docRef: {
+          module: "catalog",
+          kind: "rate",
+          id: r.id,
+          icon: r.icon,
+          title: r.name,
+          subtitle: r.rateKind,
+          updatedAt: r.updatedAt,
+        },
       })),
     },
   ];
@@ -81,50 +108,24 @@ async function load() {
 }
 
 async function createItem(kind: CatalogItemKind) {
-  const created = await api.catalog.createItem({
-    itemKind: kind,
-    name:
-      kind === "product"
-        ? "Nuevo producto"
-        : kind === "material"
-          ? "Nuevo material"
-          : kind === "supply"
-            ? "Nuevo insumo"
-            : "Nuevo servicio",
-    purchaseUnitId: kind === "material" ? "kg" : "unit",
-    purchasePackQtyScaled: 10000,
-    purchaseCostScaled: 0,
-    defaultUsageUnitId: kind === "material" ? "g" : "unit",
-    pricingMode: "cost_plus_margin",
-    defaultProfitMarginBps: 10000,
-    taxRateBps: 1600,
-    salePriceWithoutTaxScaled: 0,
+  await router.push({
+    path: "/catalogo/item/nuevo",
+    query: { mode: "edit", kind },
   });
-  refreshSidebar();
-  await router.push(`/catalogo/item/${created.id}`);
 }
 
 async function createMachine() {
-  const created = await api.catalog.createMachine({
-    name: "Nueva máquina",
-    powerWatts: 150,
-    depreciationPerHourScaled: 0,
-    maintenancePerHourScaled: 0,
+  await router.push({
+    path: "/catalogo/maquina/nuevo",
+    query: { mode: "edit" },
   });
-  refreshSidebar();
-  await router.push(`/catalogo/maquina/${created.id}`);
 }
 
 async function createRate() {
-  const created = await api.catalog.createRate({
-    rateKind: "labor",
-    name: "Nueva tarifa",
-    billingMode: "hourly",
-    rateCostScaled: 1000000,
-    defaultPriceScaled: 2000000,
+  await router.push({
+    path: "/catalogo/tarifa/nuevo",
+    query: { mode: "edit" },
   });
-  refreshSidebar();
-  await router.push(`/catalogo/tarifa/${created.id}`);
 }
 
 onMounted(() => {
@@ -141,6 +142,7 @@ onMounted(() => {
     title="Catálogo de Recursos"
     description="Productos vendibles, materiales con conversión de unidades, insumos, máquinas y tarifas"
     :groups="groups"
+    @changed="load"
   >
     <template #actions>
       <PcButton variant="soft" size="sm" @click="createItem('material')">+ Material</PcButton>

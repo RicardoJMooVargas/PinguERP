@@ -6,22 +6,44 @@ import {
   type DocRef,
   type ErpUiModule,
 } from "@pingu/core-contracts";
+import {
+  useContextMenu,
+  type ContextMenuEntry,
+  type ContextMenuItem,
+} from "../composables/useContextMenu";
+import { useDocumentActions } from "../composables/useDocumentActions";
+import { useTheme } from "../composables/useTheme";
 
-const props = defineProps<{
-  modules: ErpUiModule[];
-  recentByModule: Record<string, DocRef[]>;
-  collapsed: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    modules: ErpUiModule[];
+    recentByModule: Record<string, DocRef[]>;
+    collapsed: boolean;
+    peekOpen?: boolean;
+  }>(),
+  {
+    peekOpen: false,
+  },
+);
 
 const emit = defineEmits<{
   (e: "toggle-collapse"): void;
   (e: "open-quick-find"): void;
   (e: "open-trash"): void;
   (e: "created", path: string): void;
+  (e: "changed"): void;
+  (e: "peek-enter"): void;
+  (e: "peek-leave"): void;
+  (e: "quick-new-doc"): void;
 }>();
 
 const route = useRoute();
 const router = useRouter();
+const { openContextMenu } = useContextMenu();
+const { openDocumentContextMenu } = useDocumentActions({
+  onChanged: () => emit("changed"),
+});
+const { resolvedMode, toggleDarkLight } = useTheme();
 
 const expanded = ref<Record<string, boolean>>({
   quotations: true,
@@ -43,6 +65,15 @@ async function runQuickCreate(mod: ErpUiModule) {
   await router.push(path);
 }
 
+async function runDefaultQuickCreate() {
+  const firstMod = props.modules.find((m) => m.createActions.length > 0);
+  if (firstMod) {
+    await runQuickCreate(firstMod);
+  } else {
+    emit("quick-new-doc");
+  }
+}
+
 function isModuleActive(mod: ErpUiModule): boolean {
   return route.path === mod.basePath || route.path.startsWith(mod.basePath + "/");
 }
@@ -52,9 +83,61 @@ function recentDocsForModule(moduleId: string): DocRef[] {
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, 5);
 }
+
+async function runCreateAction(
+  mod: ErpUiModule,
+  run: () => Promise<string>,
+) {
+  const path = await run();
+  expanded.value[mod.id] = true;
+  emit("created", path);
+  await router.push(path);
+}
+
+function onModuleContextMenu(event: MouseEvent, mod: ErpUiModule) {
+  const quickActions: ContextMenuItem[] = [
+    {
+      label: `Ver ${mod.name}`,
+      icon: "👁️",
+      shortcut: "Enter",
+      onSelect: async () => {
+        await router.push(mod.basePath);
+      },
+    },
+  ];
+  if (mod.createActions[0]) {
+    const first = mod.createActions[0];
+    quickActions.push({
+      label: `Crear: ${first.label}`,
+      icon: "➕",
+      onSelect: () => runCreateAction(mod, first.run),
+    });
+  }
+  quickActions.push({
+    label: expanded.value[mod.id] ? "Contraer recientes" : "Expandir recientes",
+    icon: expanded.value[mod.id] ? "📁" : "📂",
+    onSelect: () => toggleExpand(mod.id),
+  });
+
+  const entries: ContextMenuEntry[] = mod.createActions.map((act) => ({
+    label: `Crear: ${act.label}`,
+    icon: act.icon || "➕",
+    onSelect: () => runCreateAction(mod, act.run),
+  }));
+
+  openContextMenu(event, entries, {
+    header: `${mod.icon} ${mod.name}`,
+    quickActions,
+  });
+}
+
+function onDocContextMenu(event: MouseEvent, _mod: ErpUiModule, doc: DocRef) {
+  openDocumentContextMenu(event, doc);
+}
 </script>
 
 <template>
+  <!-- Docked Sidebar (normal mode) -->
   <aside
     v-if="!collapsed"
     class="w-[248px] shrink-0 h-full bg-pc-sidebar border-r border-pc-border flex flex-col select-none text-[13px]"
@@ -78,7 +161,7 @@ function recentDocsForModule(moduleId: string): DocRef[] {
       </button>
     </div>
 
-    <!-- Top Actions (Notion Quick Find / Updates / Settings) -->
+    <!-- Top Actions (Notion Quick Find / Inicio / Settings) -->
     <div class="px-2 py-2 flex flex-col gap-0.5">
       <button
         type="button"
@@ -122,6 +205,7 @@ function recentDocsForModule(moduleId: string): DocRef[] {
       <div class="flex flex-col gap-0.5">
         <div v-for="mod in props.modules" :key="mod.id">
           <div
+            @contextmenu.prevent="onModuleContextMenu($event, mod)"
             class="group flex items-center gap-1 px-1 py-1 rounded-[6px] transition-colors"
             :class="route.path === mod.basePath ? 'bg-pc-active text-pc-text font-medium' : isModuleActive(mod) ? 'bg-pc-hover/70 text-pc-text' : 'text-pc-text hover:bg-pc-hover'"
           >
@@ -158,6 +242,7 @@ function recentDocsForModule(moduleId: string): DocRef[] {
               v-for="doc in recentDocsForModule(mod.id)"
               :key="doc.id"
               :to="docRefToPath(doc)"
+              @contextmenu.prevent="onDocContextMenu($event, mod, doc)"
               class="flex items-center gap-2 px-2 py-1 rounded-[5px] text-xs transition-colors truncate"
               :class="route.path === docRefToPath(doc) ? 'bg-pc-active text-pc-text font-medium' : 'text-pc-muted hover:bg-pc-hover hover:text-pc-text'"
             >
@@ -176,15 +261,212 @@ function recentDocsForModule(moduleId: string): DocRef[] {
     </div>
 
     <!-- Bottom Footer -->
-    <div class="px-2 py-2 border-t border-pc-border/60 flex flex-col gap-0.5">
+    <div class="px-2 py-2 border-t border-pc-border/60 flex items-center justify-between gap-1">
       <button
         type="button"
         @click="emit('open-trash')"
-        class="flex items-center gap-2 px-2 py-1.5 rounded-[6px] text-pc-muted hover:bg-pc-hover hover:text-pc-text transition-colors cursor-pointer"
+        class="flex-1 flex items-center gap-2 px-2 py-1.5 rounded-[6px] text-pc-muted hover:bg-pc-hover hover:text-pc-text transition-colors cursor-pointer"
       >
         <span>🗑️</span>
         <span>Papelera</span>
       </button>
+
+      <button
+        type="button"
+        :title="resolvedMode === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'"
+        @click="toggleDarkLight"
+        class="w-7 h-7 flex items-center justify-center rounded-[6px] text-pc-muted hover:bg-pc-hover hover:text-pc-text transition-colors cursor-pointer shrink-0"
+      >
+        {{ resolvedMode === "dark" ? "☀️" : "🌙" }}
+      </button>
     </div>
   </aside>
+
+  <!-- Floating Hover-Peek Sidebar (Notion style when collapsed) -->
+  <Transition name="pc-peek">
+    <aside
+      v-if="collapsed && peekOpen"
+      @mouseenter="emit('peek-enter')"
+      @mouseleave="emit('peek-leave')"
+      class="pc-no-print fixed left-2 top-[50px] bottom-3 w-[272px] z-40 rounded-[14px] bg-pc-sidebar/96 backdrop-blur-xl border border-pc-border shadow-2xl flex flex-col select-none text-[13px] overflow-hidden"
+    >
+      <!-- Top Search Pill & Quick Action Icons -->
+      <div class="px-2.5 pt-2.5 pb-2 flex items-center gap-1.5">
+        <button
+          type="button"
+          @click="emit('open-quick-find')"
+          class="flex-1 min-w-0 flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[8px] bg-pc-bg/75 border border-pc-border hover:border-pc-accent/70 text-pc-muted hover:text-pc-text text-xs transition-colors cursor-pointer"
+        >
+          <span class="truncate">Buscar…</span>
+          <kbd class="text-[10px] text-pc-faint bg-pc-sidebar border border-pc-border px-1.5 py-0.5 rounded shrink-0">
+            Ctrl+K
+          </kbd>
+        </button>
+
+        <button
+          type="button"
+          title="Nueva cotización"
+          @click="runDefaultQuickCreate"
+          class="w-7 h-7 flex items-center justify-center rounded-[7px] text-pc-muted hover:bg-pc-hover hover:text-pc-text transition-colors cursor-pointer shrink-0"
+        >
+          ✏️
+        </button>
+
+        <button
+          type="button"
+          title="Fijar barra lateral"
+          @click="emit('toggle-collapse')"
+          class="w-7 h-7 flex items-center justify-center rounded-[7px] text-pc-muted hover:bg-pc-hover hover:text-pc-text transition-colors cursor-pointer shrink-0 text-xs font-semibold"
+        >
+          ⇥
+        </button>
+      </div>
+
+      <!-- Quick Pill Row (Inicio + Settings + Trash icons) -->
+      <div class="px-2.5 pb-2 flex items-center gap-1.5 border-b border-pc-border/60">
+        <RouterLink
+          to="/"
+          class="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs transition-colors"
+          :class="
+            route.path === '/'
+              ? 'bg-pc-active text-pc-text font-semibold shadow-2xs'
+              : 'bg-pc-bg/60 text-pc-text hover:bg-pc-hover'
+          "
+        >
+          <span>🏠</span>
+          <span>Inicio</span>
+        </RouterLink>
+
+        <RouterLink
+          to="/configuracion"
+          title="Configuración"
+          class="w-7 h-7 flex items-center justify-center rounded-full transition-colors"
+          :class="
+            route.path === '/configuracion'
+              ? 'bg-pc-active text-pc-text'
+              : 'text-pc-muted hover:bg-pc-hover hover:text-pc-text'
+          "
+        >
+          ⚙️
+        </RouterLink>
+
+        <button
+          type="button"
+          title="Papelera"
+          @click="emit('open-trash')"
+          class="w-7 h-7 flex items-center justify-center rounded-full text-pc-muted hover:bg-pc-hover hover:text-pc-text transition-colors cursor-pointer"
+        >
+          🗑️
+        </button>
+      </div>
+
+      <!-- Scrollable Modules & Recent Docs Tree -->
+      <div class="flex-1 overflow-y-auto px-2 py-2">
+        <div class="px-2 pb-1 text-[11px] font-semibold tracking-wider text-pc-faint uppercase">
+          Espacio de trabajo
+        </div>
+
+        <div class="flex flex-col gap-0.5">
+          <div v-for="mod in props.modules" :key="'peek-' + mod.id">
+            <div
+              @contextmenu.prevent="onModuleContextMenu($event, mod)"
+              class="group flex items-center gap-1 px-1 py-1 rounded-[7px] transition-colors"
+              :class="route.path === mod.basePath ? 'bg-pc-active text-pc-text font-medium' : isModuleActive(mod) ? 'bg-pc-hover/70 text-pc-text' : 'text-pc-text hover:bg-pc-hover'"
+            >
+              <button
+                type="button"
+                @click="toggleExpand(mod.id)"
+                class="w-5 h-5 flex items-center justify-center rounded text-[10px] text-pc-faint hover:bg-pc-active/60 hover:text-pc-text cursor-pointer shrink-0"
+              >
+                {{ expanded[mod.id] ? "▾" : "▸" }}
+              </button>
+
+              <RouterLink
+                :to="mod.basePath"
+                class="flex-1 min-w-0 flex items-center gap-2 py-0.5 truncate"
+              >
+                <span class="shrink-0 leading-none">{{ mod.icon }}</span>
+                <span class="truncate font-medium">{{ mod.name }}</span>
+              </RouterLink>
+
+              <button
+                v-if="mod.createActions.length > 0"
+                type="button"
+                :title="`Nuevo ${mod.mainDocument.singular}`"
+                @click.stop="runQuickCreate(mod)"
+                class="opacity-0 group-hover:opacity-100 w-5 h-5 flex items-center justify-center rounded text-pc-muted hover:bg-pc-active hover:text-pc-text transition-opacity cursor-pointer shrink-0"
+              >
+                +
+              </button>
+            </div>
+
+            <div v-if="expanded[mod.id]" class="pl-5 pr-1 py-0.5 flex flex-col gap-0.5">
+              <RouterLink
+                v-for="doc in recentDocsForModule(mod.id)"
+                :key="'peek-doc-' + doc.id"
+                :to="docRefToPath(doc)"
+                @contextmenu.prevent="onDocContextMenu($event, mod, doc)"
+                class="flex items-center gap-2 px-2 py-1 rounded-[6px] text-xs transition-colors truncate"
+                :class="route.path === docRefToPath(doc) ? 'bg-pc-active text-pc-text font-medium' : 'text-pc-muted hover:bg-pc-hover hover:text-pc-text'"
+              >
+                <span class="shrink-0 leading-none">{{ doc.icon || "📄" }}</span>
+                <span class="truncate">{{ doc.title }}</span>
+              </RouterLink>
+              <div
+                v-if="(props.recentByModule[mod.id] || []).length === 0"
+                class="px-2 py-1 text-[11px] text-pc-faint italic"
+              >
+                Sin documentos aún
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Workspace Footer -->
+      <div class="px-3 py-2 border-t border-pc-border/70 flex items-center justify-between gap-2 bg-pc-sidebar/80">
+        <RouterLink
+          to="/"
+          class="flex items-center gap-2 min-w-0 hover:opacity-85 transition-opacity"
+        >
+          <span class="w-5 h-5 rounded-[5px] bg-pc-accent-soft text-pc-accent-strong font-bold text-[11px] inline-flex items-center justify-center shrink-0">
+            P
+          </span>
+          <span class="text-xs font-semibold text-pc-text truncate">PinguCotization</span>
+        </RouterLink>
+
+        <div class="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            :title="resolvedMode === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'"
+            @click="toggleDarkLight"
+            class="w-6 h-6 flex items-center justify-center rounded-[6px] text-pc-muted hover:bg-pc-hover hover:text-pc-text transition-colors cursor-pointer"
+          >
+            {{ resolvedMode === "dark" ? "☀️" : "🌙" }}
+          </button>
+          <button
+            type="button"
+            title="Fijar barra lateral"
+            @click="emit('toggle-collapse')"
+            class="w-6 h-6 flex items-center justify-center rounded-[6px] text-pc-muted hover:bg-pc-hover hover:text-pc-text transition-colors cursor-pointer text-xs font-semibold"
+          >
+            ⇥
+          </button>
+        </div>
+      </div>
+    </aside>
+  </Transition>
 </template>
+
+<style scoped>
+.pc-peek-enter-active,
+.pc-peek-leave-active {
+  transition: opacity 150ms ease, transform 170ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pc-peek-enter-from,
+.pc-peek-leave-to {
+  opacity: 0;
+  transform: translateX(-12px);
+}
+</style>

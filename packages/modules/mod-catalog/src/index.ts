@@ -20,14 +20,29 @@ export const module: ErpUiModule = {
       component: CatalogHomePage,
     },
     {
+      path: "/catalogo/item/nuevo",
+      name: "catalog-item-new",
+      component: CatalogItemPage,
+    },
+    {
       path: "/catalogo/item/:id",
       name: "catalog-item",
       component: CatalogItemPage,
     },
     {
+      path: "/catalogo/maquina/nuevo",
+      name: "catalog-machine-new",
+      component: MachineDocPage,
+    },
+    {
       path: "/catalogo/maquina/:id",
       name: "catalog-machine",
       component: MachineDocPage,
+    },
+    {
+      path: "/catalogo/tarifa/nuevo",
+      name: "catalog-rate-new",
+      component: RateDocPage,
     },
     {
       path: "/catalogo/tarifa/:id",
@@ -43,38 +58,28 @@ export const module: ErpUiModule = {
       label: "Nuevo producto",
       icon: "🛍️",
       async run() {
-        const created = await api.catalog.createItem({
-          itemKind: "product",
-          name: "Nuevo producto",
-          purchaseUnitId: "unit",
-          purchasePackQtyScaled: 10000,
-          purchaseCostScaled: 0,
-          defaultUsageUnitId: "unit",
-          pricingMode: "cost_plus_margin",
-          defaultProfitMarginBps: 10000,
-          taxRateBps: 1600,
-          salePriceWithoutTaxScaled: 0,
-        });
-        return `/catalogo/item/${created.id}`;
+        return "/catalogo/item/nuevo?mode=edit&kind=product";
       },
     },
     {
       label: "Nuevo material",
       icon: "🧵",
       async run() {
-        const created = await api.catalog.createItem({
-          itemKind: "material",
-          name: "Nuevo material",
-          purchaseUnitId: "kg",
-          purchasePackQtyScaled: 10000,
-          purchaseCostScaled: 0,
-          defaultUsageUnitId: "g",
-          pricingMode: "cost_plus_margin",
-          defaultProfitMarginBps: 10000,
-          taxRateBps: 1600,
-          salePriceWithoutTaxScaled: 0,
-        });
-        return `/catalogo/item/${created.id}`;
+        return "/catalogo/item/nuevo?mode=edit&kind=material";
+      },
+    },
+    {
+      label: "Nueva máquina",
+      icon: "🖨️",
+      async run() {
+        return "/catalogo/maquina/nuevo?mode=edit";
+      },
+    },
+    {
+      label: "Nueva tarifa",
+      icon: "🔧",
+      async run() {
+        return "/catalogo/tarifa/nuevo?mode=edit";
       },
     },
   ],

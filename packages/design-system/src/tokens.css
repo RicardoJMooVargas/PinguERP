@@ -11,6 +11,9 @@
   --pc-accent-strong: #4C7CC4;
   --pc-accent-soft: #EAF1FC;
   --pc-ink: #2B2F3A;
+  --pc-ink-fg: #FFFFFF;
+  --pc-ink-hover: #1B1E26;
+  --pc-led-spark: #FFFFFF;
   --pc-success-bg: #DDF1E4;
   --pc-success: #2F7A4D;
   --pc-warn-bg: #FBEFD5;
@@ -19,27 +22,30 @@
   --pc-danger: #B34747;
   --pc-radius: 6px;
   --pc-font: "Segoe UI Variable Text", "Segoe UI", Inter, ui-sans-serif, system-ui, sans-serif;
+  color-scheme: light;
 }
 
-@theme {
-  --color-pc-bg: #FFFFFF;
-  --color-pc-sidebar: #F4F7FC;
-  --color-pc-hover: #E9EFF9;
-  --color-pc-active: #DCE7F7;
-  --color-pc-border: #E3E8F0;
-  --color-pc-text: #1F2430;
-  --color-pc-muted: #6B7385;
-  --color-pc-faint: #9AA3B5;
-  --color-pc-accent: #7FA7E0;
-  --color-pc-accent-strong: #4C7CC4;
-  --color-pc-accent-soft: #EAF1FC;
-  --color-pc-ink: #2B2F3A;
-  --color-pc-success-bg: #DDF1E4;
-  --color-pc-success: #2F7A4D;
-  --color-pc-warn-bg: #FBEFD5;
-  --color-pc-warn: #8A6116;
-  --color-pc-danger-bg: #F8DCDC;
-  --color-pc-danger: #B34747;
+@theme inline {
+  --color-pc-bg: var(--pc-bg);
+  --color-pc-sidebar: var(--pc-sidebar);
+  --color-pc-hover: var(--pc-hover);
+  --color-pc-active: var(--pc-active);
+  --color-pc-border: var(--pc-border);
+  --color-pc-text: var(--pc-text);
+  --color-pc-muted: var(--pc-text-muted);
+  --color-pc-faint: var(--pc-text-faint);
+  --color-pc-accent: var(--pc-accent);
+  --color-pc-accent-strong: var(--pc-accent-strong);
+  --color-pc-accent-soft: var(--pc-accent-soft);
+  --color-pc-ink: var(--pc-ink);
+  --color-pc-ink-fg: var(--pc-ink-fg);
+  --color-pc-ink-hover: var(--pc-ink-hover);
+  --color-pc-success-bg: var(--pc-success-bg);
+  --color-pc-success: var(--pc-success);
+  --color-pc-warn-bg: var(--pc-warn-bg);
+  --color-pc-warn: var(--pc-warn);
+  --color-pc-danger-bg: var(--pc-danger-bg);
+  --color-pc-danger: var(--pc-danger);
 }
 
 html,
@@ -51,4 +57,99 @@ body,
   color: var(--pc-text);
   font-family: var(--pc-font);
   -webkit-font-smoothing: antialiased;
+}
+
+/* Animated LED luminous focus border (matches ContextMenu style) */
+@property --pc-led-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes pc-led-angle-spin {
+  to {
+    --pc-led-angle: 360deg;
+  }
+}
+
+@layer base {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="button"]):not([type="submit"]):not([type="reset"]),
+  textarea,
+  select {
+    border: 1.5px solid transparent;
+  }
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([readonly]):focus,
+textarea:not([readonly]):focus,
+select:focus {
+  outline: none !important;
+  border-width: 1.5px !important;
+  border-style: solid !important;
+  border-color: transparent !important;
+  background-color: var(--pc-bg);
+  background-image:
+    linear-gradient(var(--pc-bg), var(--pc-bg)),
+    conic-gradient(
+      from var(--pc-led-angle),
+      color-mix(in oklab, var(--pc-accent) 28%, transparent) 0deg,
+      color-mix(in oklab, var(--pc-accent) 28%, transparent) 190deg,
+      var(--pc-accent-soft) 245deg,
+      var(--pc-accent) 295deg,
+      var(--pc-accent-strong) 332deg,
+      var(--pc-led-spark) 348deg,
+      var(--pc-accent) 360deg
+    );
+  background-origin: border-box;
+  background-clip: padding-box, border-box;
+  box-shadow:
+    0 0 12px color-mix(in oklab, var(--pc-accent) 45%, transparent),
+    0 0 4px color-mix(in oklab, var(--pc-accent-strong) 30%, transparent) !important;
+  animation: pc-led-angle-spin 3.2s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  input:focus,
+  textarea:focus,
+  select:focus {
+    animation: none;
+  }
+}
+
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  :root {
+    color-scheme: light !important;
+    --pc-bg: #FFFFFF !important;
+    --pc-sidebar: #F4F7FC !important;
+    --pc-hover: #E9EFF9 !important;
+    --pc-active: #DCE7F7 !important;
+    --pc-border: #E3E8F0 !important;
+    --pc-text: #1F2430 !important;
+    --pc-text-muted: #6B7385 !important;
+    --pc-text-faint: #9AA3B5 !important;
+  }
+
+  html,
+  body,
+  #app {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #1f2430 !important;
+  }
+
+  aside,
+  header,
+  .pc-no-print {
+    display: none !important;
+  }
+
+  main {
+    overflow: visible !important;
+    height: auto !important;
+  }
 }

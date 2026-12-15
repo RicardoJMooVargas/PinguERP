@@ -55,7 +55,7 @@ function commit() {
       @input="text = ($event.target as HTMLInputElement).value"
       @blur="commit"
       @keydown.enter="($event.target as HTMLInputElement).blur()"
-      class="w-full min-w-[54px] bg-transparent rounded-[6px] outline-none text-right tabular-nums hover:bg-pc-hover/70 focus:bg-pc-bg focus:ring-1 focus:ring-pc-accent transition-colors"
+      class="w-full min-w-[54px] bg-transparent rounded-[6px] outline-none text-right tabular-nums hover:bg-pc-hover/70 focus:bg-pc-bg transition-colors"
       :class="size === 'sm' ? 'px-1.5 py-1 text-xs' : 'px-2 py-1 text-sm'"
     />
     <select

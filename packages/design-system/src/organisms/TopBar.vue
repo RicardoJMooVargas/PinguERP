@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { RouterLink } from "vue-router";
 import PcBadge from "../atoms/PcBadge.vue";
+import ThemePickerPopover from "../molecules/ThemePickerPopover.vue";
 
 export interface BreadcrumbPart {
   icon?: string;
@@ -16,6 +17,8 @@ defineProps<{
 
 const emit = defineEmits<{
   (e: "expand-sidebar"): void;
+  (e: "peek-enter"): void;
+  (e: "peek-leave"): void;
 }>();
 </script>
 
@@ -27,6 +30,8 @@ const emit = defineEmits<{
         type="button"
         title="Mostrar barra lateral"
         @click="emit('expand-sidebar')"
+        @mouseenter="emit('peek-enter')"
+        @mouseleave="emit('peek-leave')"
         class="w-7 h-7 flex items-center justify-center rounded-[6px] text-pc-muted hover:bg-pc-hover hover:text-pc-text cursor-pointer"
       >
         ☰
@@ -54,6 +59,8 @@ const emit = defineEmits<{
     <div class="flex items-center gap-2.5 shrink-0">
       <span v-if="saveStatus === 'saving'" class="text-xs text-pc-faint">Guardando…</span>
       <span v-else-if="saveStatus === 'saved'" class="text-xs text-pc-faint">Guardado ✓</span>
+
+      <ThemePickerPopover />
 
       <PcBadge tone="green">
         <span class="w-1.5 h-1.5 rounded-full bg-pc-success inline-block" />

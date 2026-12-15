@@ -18,6 +18,11 @@ export const module: ErpUiModule = {
       component: ContactsHomePage,
     },
     {
+      path: "/contactos/nuevo",
+      name: "contact-new",
+      component: ContactDocPage,
+    },
+    {
       path: "/contactos/:id",
       name: "contact-doc",
       component: ContactDocPage,
@@ -31,24 +36,14 @@ export const module: ErpUiModule = {
       label: "Nuevo cliente",
       icon: "👤",
       async run() {
-        const created = await api.contacts.create({
-          contactType: "customer",
-          icon: "👤",
-          displayName: "Nuevo cliente",
-        });
-        return `/contactos/${created.id}`;
+        return "/contactos/nuevo?mode=edit&type=customer";
       },
     },
     {
       label: "Nuevo proveedor",
       icon: "🏭",
       async run() {
-        const created = await api.contacts.create({
-          contactType: "supplier",
-          icon: "🏭",
-          displayName: "Nuevo proveedor",
-        });
-        return `/contactos/${created.id}`;
+        return "/contactos/nuevo?mode=edit&type=supplier";
       },
     },
   ],

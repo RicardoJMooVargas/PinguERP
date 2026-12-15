@@ -16,7 +16,7 @@ import {
 } from "@pingu/design-system";
 
 const router = useRouter();
-const { setPageMeta, refreshSidebar } = usePageShell();
+const { setPageMeta } = usePageShell();
 
 const contacts = ref<ContactDto[]>([]);
 const loading = ref(true);
@@ -40,6 +40,15 @@ const groups = computed<ModuleHomeGroup[]>(() => {
         badge: c.contactType === "both" ? "Ambos" : undefined,
         badgeTone: "blue",
         to: `/contactos/${c.id}`,
+        docRef: {
+          module: "contacts",
+          kind: c.contactType,
+          id: c.id,
+          icon: c.icon || "👤",
+          title: c.displayName,
+          subtitle: c.phone || c.email || null,
+          updatedAt: c.updatedAt,
+        },
       })),
     },
     {
@@ -53,6 +62,15 @@ const groups = computed<ModuleHomeGroup[]>(() => {
         badge: c.contactType === "both" ? "Ambos" : undefined,
         badgeTone: "blue",
         to: `/contactos/${c.id}`,
+        docRef: {
+          module: "contacts",
+          kind: c.contactType,
+          id: c.id,
+          icon: c.icon || "🏭",
+          title: c.displayName,
+          subtitle: c.phone || c.email || null,
+          updatedAt: c.updatedAt,
+        },
       })),
     },
   ];
@@ -65,13 +83,10 @@ async function load() {
 }
 
 async function createNew(type: ContactType) {
-  const created = await api.contacts.create({
-    contactType: type,
-    icon: type === "supplier" ? "🏭" : "👤",
-    displayName: type === "supplier" ? "Nuevo proveedor" : "Nuevo cliente",
+  await router.push({
+    path: "/contactos/nuevo",
+    query: { mode: "edit", type },
   });
-  refreshSidebar();
-  await router.push(`/contactos/${created.id}`);
 }
 
 onMounted(() => {
@@ -88,6 +103,7 @@ onMounted(() => {
     title="Contactos"
     description="Directorio unificado de clientes y proveedores con historial de cotizaciones y notas"
     :groups="groups"
+    @changed="load"
   >
     <template #actions>
       <PcButton variant="soft" size="sm" @click="createNew('supplier')">

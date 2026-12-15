@@ -22,7 +22,7 @@ withDefaults(
     class="inline-flex items-center justify-center gap-1.5 rounded-[6px] font-medium transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed select-none"
     :class="[
       size === 'sm' ? 'px-2.5 py-1 text-xs' : 'px-3 py-1.5 text-sm',
-      variant === 'ink' && 'bg-pc-ink text-white hover:bg-[#1b1e26]',
+      variant === 'ink' && 'bg-pc-ink text-pc-ink-fg hover:bg-pc-ink-hover',
       variant === 'soft' && 'bg-pc-accent-soft text-pc-accent-strong hover:bg-pc-active',
       variant === 'ghost' && 'bg-transparent text-pc-text hover:bg-pc-hover',
       variant === 'danger' && 'bg-pc-danger-bg text-pc-danger hover:opacity-90',

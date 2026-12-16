@@ -18,7 +18,9 @@ import {
   DocRefChip,
   PcBadge,
   PcButton,
+  PcRichTextEditor,
   RelationPicker,
+  richTextToPlainText,
   usePageShell,
   type RelationOption,
 } from "@pingu/design-system";
@@ -123,7 +125,7 @@ const filteredTasks = computed(() => {
         t.quotationRef?.title ?? "",
         t.quotationRef?.subtitle ?? "",
         t.saleRef?.title ?? "",
-        t.notes ?? "",
+        richTextToPlainText(t.notes),
       ]
         .join(" ")
         .toLowerCase();
@@ -551,8 +553,8 @@ onMounted(() => {
               </span>
               <DocRefChip v-if="t.quotationRef" :doc-ref="t.quotationRef" show-subtitle />
               <DocRefChip v-if="t.saleRef" :doc-ref="t.saleRef" show-subtitle />
-              <span v-if="t.notes" class="text-pc-faint truncate max-w-md">
-                — {{ t.notes }}
+              <span v-if="richTextToPlainText(t.notes)" class="text-pc-faint truncate max-w-md">
+                — {{ richTextToPlainText(t.notes) }}
               </span>
             </div>
           </div>
@@ -816,11 +818,11 @@ onMounted(() => {
 
           <div>
             <label class="block text-xs text-pc-muted mb-1">Notas de producción</label>
-            <textarea
+            <PcRichTextEditor
+              variant="expanded"
               v-model="formNotes"
-              rows="2"
+              min-height="120px"
               placeholder="Detalles de color, acabado, entrega..."
-              class="w-full px-2.5 py-1.5 text-sm rounded-[6px] border border-pc-border bg-pc-bg text-pc-text focus:outline-none focus:border-pc-accent-strong"
             />
           </div>
 

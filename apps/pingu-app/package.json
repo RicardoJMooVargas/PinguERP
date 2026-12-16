@@ -15,6 +15,7 @@
     "@pingu/design-system": "workspace:*",
     "@pingu/mod-catalog": "workspace:*",
     "@pingu/mod-contacts": "workspace:*",
+    "@pingu/mod-files": "workspace:*",
     "@pingu/mod-quotations": "workspace:*",
     "@pingu/mod-sales": "workspace:*",
     "@pingu/mod-settings": "workspace:*",

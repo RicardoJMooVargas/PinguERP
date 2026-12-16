@@ -1,6 +1,7 @@
 use pingu_catalog::CatalogError;
 use pingu_contacts::ContactError;
 use pingu_database::DbError;
+use pingu_files::FileError;
 use pingu_quotations::QuotationError;
 use pingu_sales::SaleError;
 use pingu_settings::SettingsError;
@@ -30,6 +31,8 @@ pub enum AppError {
     Sync(#[from] pingu_sync::SyncError),
     #[error("{0}")]
     Device(#[from] pingu_sync::DeviceError),
+    #[error("{0}")]
+    File(#[from] FileError),
     #[error("{0}")]
     Message(String),
 }

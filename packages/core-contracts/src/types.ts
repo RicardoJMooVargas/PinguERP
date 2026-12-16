@@ -245,12 +245,21 @@ export interface LaborRateInput {
 export type QuotationType = "product_sale" | "production" | "service";
 export type QuotationStatus = "draft" | "ready" | "sent" | "archived";
 
+export interface CategoryDto {
+  id: string;
+  name: string;
+  appliesTo: string;
+  updatedAt: number;
+}
+
 export interface QuotationSummaryDto {
   id: string;
   folio: string;
   quotationType: QuotationType;
   icon: string;
   title: string;
+  categoryId?: string | null;
+  categoryName?: string | null;
   contactId?: string | null;
   contactName?: string | null;
   isTemplate: boolean;
@@ -349,6 +358,8 @@ export interface QuotationDoc {
   icon: string;
   title: string;
   description?: string | null;
+  categoryId?: string | null;
+  categoryName?: string | null;
   contactId?: string | null;
   contactName?: string | null;
   isTemplate: boolean;
@@ -464,6 +475,7 @@ export interface QuotationDraft {
   icon?: string | null;
   title: string;
   description?: string | null;
+  categoryId?: string | null;
   contactId?: string | null;
   isTemplate: boolean;
   status: QuotationStatus;
@@ -810,4 +822,59 @@ export interface TaskQueueSummaryDto {
   overdueOrUrgentCount: number;
   quotationCount: number;
   saleCount: number;
+}
+
+export type FileTransferStatus = "pending_upload" | "synced" | "pending_download";
+
+export interface DocumentFileDto {
+  id: string;
+  moduleCode: string;
+  documentId: string;
+  documentTitle: string;
+  documentFolio?: string | null;
+  quotationType?: string | null;
+  categoryId?: string | null;
+  categoryName?: string | null;
+  contactId?: string | null;
+  contactName?: string | null;
+  relativeFolder: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  sha256Hash: string;
+  localRelPath: string;
+  localExists: boolean;
+  cloudKeyHint: string;
+  transferStatus: FileTransferStatus;
+  notes?: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface SaveDocumentFileInput {
+  moduleCode: string;
+  documentId: string;
+  relativeFolder?: string | null;
+  fileName: string;
+  mimeType?: string | null;
+  bytesBase64: string;
+  notes?: string | null;
+}
+
+export interface FileFilterInput {
+  moduleCode?: string | null;
+  documentId?: string | null;
+  quotationType?: string | null;
+  categoryId?: string | null;
+  contactId?: string | null;
+  search?: string | null;
+}
+
+export interface FilesSummaryDto {
+  totalFiles: number;
+  totalBytes: number;
+  syncedCount: number;
+  pendingUploadCount: number;
+  cloudOnlyCount: number;
+  linkedDocumentsCount: number;
 }

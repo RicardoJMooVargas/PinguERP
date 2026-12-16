@@ -6,6 +6,7 @@ import type {
   CatalogItemDto,
   CatalogItemInput,
   CatalogItemKind,
+  CategoryDto,
   CompleteOnboardingInput,
   ContactDetailDto,
   ContactDto,
@@ -13,6 +14,9 @@ import type {
   CreateTaskInput,
   DeviceInfoDto,
   DocRef,
+  DocumentFileDto,
+  FileFilterInput,
+  FilesSummaryDto,
   JoinWorkspaceInput,
   LaborRateDto,
   LaborRateInput,
@@ -30,6 +34,7 @@ import type {
   SaleMetaUpdate,
   SalesKpiSummaryDto,
   SaleSummaryDto,
+  SaveDocumentFileInput,
   SyncConfigDto,
   SyncConflictDto,
   SyncRunReport,
@@ -139,6 +144,14 @@ export const api = {
     delete: (id: string) => call<void>("delete_quotation", { id }),
     publishAsProduct: (id: string) =>
       call<QuotationDoc>("publish_quotation_as_product", { id }),
+    listCategories: () => call<CategoryDto[]>("list_quotation_categories"),
+    createCategory: (name: string, appliesTo?: string | null) =>
+      call<CategoryDto>("create_quotation_category", {
+        name,
+        appliesTo: appliesTo ?? null,
+      }),
+    deleteCategory: (id: string) =>
+      call<void>("delete_quotation_category", { id }),
   },
   sales: {
     list: (status?: string | null) =>
@@ -218,5 +231,25 @@ export const api = {
         id,
         qtyScaled: qtyScaled ?? null,
       }),
+  },
+  files: {
+    list: (filter?: FileFilterInput) =>
+      call<DocumentFileDto[]>("list_document_files", {
+        filter: filter ?? {},
+      }),
+    summary: () => call<FilesSummaryDto>("files_summary"),
+    save: (input: SaveDocumentFileInput) =>
+      call<DocumentFileDto>("save_document_file", { input }),
+    delete: (fileId: string) =>
+      call<void>("delete_document_file", { fileId }),
+    upload: (fileId: string) =>
+      call<DocumentFileDto>("upload_document_file", { fileId }),
+    download: (fileId: string) =>
+      call<DocumentFileDto>("download_document_file", { fileId }),
+    open: (fileId: string) => call<void>("open_document_file", { fileId }),
+    openFolder: (moduleCode: string, documentId: string) =>
+      call<string>("open_document_folder", { moduleCode, documentId }),
+    readDataUrl: (fileId: string) =>
+      call<string | null>("read_document_file_data_url", { fileId }),
   },
 };

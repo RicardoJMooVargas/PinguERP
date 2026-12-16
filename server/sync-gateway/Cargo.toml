@@ -19,5 +19,6 @@ pingu-database = { workspace = true }
 pingu-contacts = { workspace = true }
 pingu-catalog = { workspace = true }
 pingu-quotations = { workspace = true }
+pingu-files = { workspace = true }
 pingu-sales = { workspace = true }
 reqwest = { workspace = true }

@@ -48,6 +48,7 @@ pub fn is_synced_entity_table(table_name: &str) -> bool {
     matches!(
         table_name,
         "workspaces"
+            | "categories"
             | "contacts"
             | "catalog_items"
             | "machines"
@@ -55,21 +56,48 @@ pub fn is_synced_entity_table(table_name: &str) -> bool {
             | "quotations"
             | "sales"
             | "sale_payments"
+            | "document_files"
     )
 }
 
 pub fn table_sync_order_rank(table_name: &str) -> u8 {
     match table_name {
         "workspaces" => 0,
-        "contacts" => 1,
-        "catalog_items" => 2,
-        "machines" => 3,
-        "labor_and_process_rates" => 4,
-        "quotations" => 5,
-        "sales" => 6,
-        "sale_payments" => 7,
-        _ => 9,
+        "categories" => 1,
+        "contacts" => 2,
+        "catalog_items" => 3,
+        "machines" => 4,
+        "labor_and_process_rates" => 5,
+        "quotations" => 6,
+        "sales" => 7,
+        "sale_payments" => 8,
+        "document_files" => 9,
+        _ => 10,
     }
+}
+
+pub fn extract_document_file_ref(
+    table_name: &str,
+    payload: &Value,
+) -> Option<(String, String, String, String)> {
+    if table_name != "document_files" {
+        return None;
+    }
+    if payload.get("deleted_at").and_then(|v| v.as_i64()).is_some() {
+        return None;
+    }
+    let id = payload.get("id")?.as_str()?.trim().to_string();
+    let local_rel_path = payload.get("local_rel_path")?.as_str()?.trim().to_string();
+    let cloud_key_hint = payload.get("cloud_key_hint")?.as_str()?.trim().to_string();
+    let mime_type = payload
+        .get("mime_type")
+        .and_then(|v| v.as_str())
+        .unwrap_or("application/octet-stream")
+        .to_string();
+    if id.is_empty() || local_rel_path.is_empty() || cloud_key_hint.is_empty() {
+        return None;
+    }
+    Some((id, local_rel_path, cloud_key_hint, mime_type))
 }
 
 pub fn extract_image_filename(table_name: &str, payload: &Value) -> Option<String> {
@@ -108,6 +136,45 @@ struct WorkspaceSnap {
     default_rounding_step_scaled: i64,
     default_rounding_target: String,
     note_footer_text: Option<String>,
+    created_at: i64,
+    updated_at: i64,
+    deleted_at: Option<i64>,
+    hlc_timestamp: String,
+    version: i64,
+    device_id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct CategorySnap {
+    id: String,
+    workspace_id: String,
+    parent_id: Option<String>,
+    name: String,
+    applies_to: String,
+    created_at: i64,
+    updated_at: i64,
+    deleted_at: Option<i64>,
+    hlc_timestamp: String,
+    version: i64,
+    device_id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct DocumentFileSnap {
+    id: String,
+    workspace_id: String,
+    module_code: String,
+    document_id: String,
+    relative_folder: String,
+    file_name: String,
+    mime_type: String,
+    size_bytes: i64,
+    sha256_hash: String,
+    local_rel_path: String,
+    cloud_key_hint: String,
+    transfer_status: String,
+    notes: Option<String>,
+    created_by_user_id: String,
     created_at: i64,
     updated_at: i64,
     deleted_at: Option<i64>,
@@ -535,6 +602,32 @@ pub fn read_canonical_record(
                             hlc_timestamp: r.get(19)?,
                             version: r.get(20)?,
                             device_id: r.get(21)?,
+                        })
+                    },
+                )
+                .optional()?;
+            Ok(snap.map(serde_json::to_value).transpose()?)
+        }
+        "categories" => {
+            let snap: Option<CategorySnap> = conn
+                .query_row(
+                    "SELECT id, workspace_id, parent_id, name, applies_to,
+                            created_at, updated_at, deleted_at, hlc_timestamp, version, device_id
+                     FROM categories WHERE workspace_id = ?1 AND id = ?2",
+                    params![workspace_id, record_id],
+                    |r| {
+                        Ok(CategorySnap {
+                            id: r.get(0)?,
+                            workspace_id: r.get(1)?,
+                            parent_id: r.get(2)?,
+                            name: r.get(3)?,
+                            applies_to: r.get(4)?,
+                            created_at: r.get(5)?,
+                            updated_at: r.get(6)?,
+                            deleted_at: r.get(7)?,
+                            hlc_timestamp: r.get(8)?,
+                            version: r.get(9)?,
+                            device_id: r.get(10)?,
                         })
                     },
                 )
@@ -1139,6 +1232,43 @@ pub fn read_canonical_record(
                 .optional()?;
             Ok(snap.map(serde_json::to_value).transpose()?)
         }
+        "document_files" => {
+            let snap: Option<DocumentFileSnap> = conn
+                .query_row(
+                    "SELECT id, workspace_id, module_code, document_id, relative_folder, file_name,
+                            mime_type, size_bytes, sha256_hash, local_rel_path, cloud_key_hint,
+                            transfer_status, notes, created_by_user_id, created_at, updated_at,
+                            deleted_at, hlc_timestamp, version, device_id
+                     FROM document_files WHERE workspace_id = ?1 AND id = ?2",
+                    params![workspace_id, record_id],
+                    |r| {
+                        Ok(DocumentFileSnap {
+                            id: r.get(0)?,
+                            workspace_id: r.get(1)?,
+                            module_code: r.get(2)?,
+                            document_id: r.get(3)?,
+                            relative_folder: r.get(4)?,
+                            file_name: r.get(5)?,
+                            mime_type: r.get(6)?,
+                            size_bytes: r.get(7)?,
+                            sha256_hash: r.get(8)?,
+                            local_rel_path: r.get(9)?,
+                            cloud_key_hint: r.get(10)?,
+                            transfer_status: r.get(11)?,
+                            notes: r.get(12)?,
+                            created_by_user_id: r.get(13)?,
+                            created_at: r.get(14)?,
+                            updated_at: r.get(15)?,
+                            deleted_at: r.get(16)?,
+                            hlc_timestamp: r.get(17)?,
+                            version: r.get(18)?,
+                            device_id: r.get(19)?,
+                        })
+                    },
+                )
+                .optional()?;
+            Ok(snap.map(serde_json::to_value).transpose()?)
+        }
         other => Err(SnapshotError::UnsupportedTable(other.to_string())),
     }
 }
@@ -1148,12 +1278,14 @@ pub fn read_canonical_record(
 pub fn enqueue_full_workspace(tx: &Transaction<'_>, ctx: &Ctx) -> Result<usize, SnapshotError> {
     let tables = [
         "workspaces",
+        "categories",
         "contacts",
         "catalog_items",
         "machines",
         "labor_and_process_rates",
         "quotations",
         "sales",
+        "document_files",
     ];
     let mut count = 0usize;
 
@@ -1419,6 +1551,39 @@ pub fn apply_remote_event(
                     s.version,
                     s.device_id,
                     ctx.workspace_id,
+                ],
+            )?;
+        }
+        "categories" => {
+            let s: CategorySnap = serde_json::from_value(event.payload.clone())
+                .map_err(|e| SnapshotError::Malformed("categories".into(), e.to_string()))?;
+            tx.execute(
+                "INSERT INTO categories (
+                    id, workspace_id, parent_id, name, applies_to,
+                    created_at, updated_at, deleted_at, hlc_timestamp, version, device_id, sync_status
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'synced')
+                 ON CONFLICT(id) DO UPDATE SET
+                    parent_id = excluded.parent_id,
+                    name = excluded.name,
+                    applies_to = excluded.applies_to,
+                    updated_at = excluded.updated_at,
+                    deleted_at = excluded.deleted_at,
+                    hlc_timestamp = excluded.hlc_timestamp,
+                    version = excluded.version,
+                    device_id = excluded.device_id,
+                    sync_status = 'synced'",
+                params![
+                    s.id,
+                    ctx.workspace_id,
+                    s.parent_id,
+                    s.name,
+                    s.applies_to,
+                    s.created_at,
+                    s.updated_at,
+                    s.deleted_at,
+                    s.hlc_timestamp,
+                    s.version,
+                    s.device_id,
                 ],
             )?;
         }
@@ -2321,6 +2486,73 @@ pub fn apply_remote_event(
                 ],
             )?;
             recompute_sale_paid_status(tx, &p.sale_id, &event.hlc_timestamp)?;
+        }
+        "document_files" => {
+            let f: DocumentFileSnap = serde_json::from_value(event.payload.clone())
+                .map_err(|e| SnapshotError::Malformed("document_files".into(), e.to_string()))?;
+            let user_id = resolve_user_id(tx, ctx, &f.created_by_user_id)?;
+            let eff_status = if f.deleted_at.is_some() {
+                f.transfer_status.clone()
+            } else {
+                "pending_download".to_string()
+            };
+            tx.execute(
+                "INSERT INTO document_files (
+                    id, workspace_id, module_code, document_id, relative_folder, file_name,
+                    mime_type, size_bytes, sha256_hash, local_rel_path, cloud_key_hint,
+                    transfer_status, notes, created_by_user_id, created_at, updated_at,
+                    deleted_at, hlc_timestamp, version, device_id, sync_status
+                 ) VALUES (
+                    ?1, ?2, ?3, ?4, ?5, ?6,
+                    ?7, ?8, ?9, ?10, ?11,
+                    ?12, ?13, ?14, ?15, ?16,
+                    ?17, ?18, ?19, ?20, 'synced'
+                 )
+                 ON CONFLICT(id) DO UPDATE SET
+                    module_code = excluded.module_code,
+                    document_id = excluded.document_id,
+                    relative_folder = excluded.relative_folder,
+                    file_name = excluded.file_name,
+                    mime_type = excluded.mime_type,
+                    size_bytes = excluded.size_bytes,
+                    sha256_hash = excluded.sha256_hash,
+                    local_rel_path = excluded.local_rel_path,
+                    cloud_key_hint = excluded.cloud_key_hint,
+                    transfer_status = CASE
+                        WHEN excluded.deleted_at IS NOT NULL THEN excluded.transfer_status
+                        WHEN document_files.sha256_hash = excluded.sha256_hash AND document_files.transfer_status = 'synced' THEN 'synced'
+                        ELSE 'pending_download'
+                    END,
+                    notes = excluded.notes,
+                    updated_at = excluded.updated_at,
+                    deleted_at = excluded.deleted_at,
+                    hlc_timestamp = excluded.hlc_timestamp,
+                    version = excluded.version,
+                    device_id = excluded.device_id,
+                    sync_status = 'synced'",
+                params![
+                    f.id,
+                    ctx.workspace_id,
+                    f.module_code,
+                    f.document_id,
+                    f.relative_folder,
+                    f.file_name,
+                    f.mime_type,
+                    f.size_bytes,
+                    f.sha256_hash,
+                    f.local_rel_path,
+                    f.cloud_key_hint,
+                    eff_status,
+                    f.notes,
+                    user_id,
+                    f.created_at,
+                    f.updated_at,
+                    f.deleted_at,
+                    f.hlc_timestamp,
+                    f.version,
+                    f.device_id,
+                ],
+            )?;
         }
         other => return Err(SnapshotError::UnsupportedTable(other.to_string())),
     }

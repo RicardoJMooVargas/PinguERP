@@ -9,6 +9,7 @@ pub struct AppState {
     pub ctx: Arc<Mutex<Ctx>>,
     pub db_path: String,
     pub attachments_dir: PathBuf,
+    pub files_dir: PathBuf,
     pub http: reqwest::Client,
 }
 

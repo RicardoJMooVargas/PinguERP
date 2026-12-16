@@ -37,6 +37,8 @@ export function docRefToPath(ref: DocRef): string {
       return "/configuracion";
     case "tasks":
       return "/tareas";
+    case "files":
+      return "/archivos";
     default:
       return "/";
   }

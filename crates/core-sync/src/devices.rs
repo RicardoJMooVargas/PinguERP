@@ -460,6 +460,7 @@ pub fn rebind_workspace_for_join(
         "sale_payments",
         "sale_items",
         "sales",
+        "document_files",
         "quotation_external_services",
         "quotation_machine_lines",
         "quotation_labor_lines",

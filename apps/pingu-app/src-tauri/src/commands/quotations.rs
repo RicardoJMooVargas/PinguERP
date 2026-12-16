@@ -1,4 +1,6 @@
-use pingu_quotations::{CalcResult, QuotationDoc, QuotationDraft, QuotationSummaryDto};
+use pingu_quotations::{
+    CalcResult, CategoryDto, QuotationDoc, QuotationDraft, QuotationSummaryDto,
+};
 use tauri::State;
 
 use crate::error::AppResult;
@@ -88,4 +90,35 @@ pub fn publish_quotation_as_product(
     let doc = pingu_quotations::publish_as_product(&tx, &ctx, &id)?;
     tx.commit()?;
     Ok(doc)
+}
+
+#[tauri::command]
+pub fn list_quotation_categories(state: State<'_, AppState>) -> AppResult<Vec<CategoryDto>> {
+    let conn = state.lock_conn();
+    let ctx = state.ctx_snapshot();
+    Ok(pingu_quotations::list_categories(&conn, &ctx)?)
+}
+
+#[tauri::command]
+pub fn create_quotation_category(
+    state: State<'_, AppState>,
+    name: String,
+    applies_to: Option<String>,
+) -> AppResult<CategoryDto> {
+    let mut conn = state.lock_conn();
+    let ctx = state.ctx_snapshot();
+    let tx = conn.transaction()?;
+    let dto = pingu_quotations::create_category(&tx, &ctx, &name, applies_to.as_deref())?;
+    tx.commit()?;
+    Ok(dto)
+}
+
+#[tauri::command]
+pub fn delete_quotation_category(state: State<'_, AppState>, id: String) -> AppResult<()> {
+    let mut conn = state.lock_conn();
+    let ctx = state.ctx_snapshot();
+    let tx = conn.transaction()?;
+    pingu_quotations::delete_category(&tx, &ctx, &id)?;
+    tx.commit()?;
+    Ok(())
 }

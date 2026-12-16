@@ -13,7 +13,7 @@ import {
   MoneyInput,
   MoneyText,
   PcBadge,
-  PcInlineInput,
+  PcRichTextEditor,
   PropertyRow,
   SelectPill,
   usePageShell,
@@ -279,13 +279,14 @@ watch(
       </PropertyRow>
 
       <PropertyRow icon="📝" label="Notas">
-        <PcInlineInput
-          v-if="isEdit"
-          :model-value="rate.notes ?? ''"
+        <PcRichTextEditor
+          variant="compact"
+          :model-value="rate.notes"
+          :readonly="!isEdit"
+          label="Notas de la tarifa"
           placeholder="Notas..."
           @update:model-value="rate.notes = $event"
         />
-        <span v-else class="px-2 text-sm text-pc-text">{{ rate.notes || "—" }}</span>
       </PropertyRow>
     </template>
   </DocumentPageTemplate>

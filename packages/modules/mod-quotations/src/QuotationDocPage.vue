@@ -10,7 +10,9 @@ import {
   type BillingMode,
   type CalcResult,
   type CatalogItemDto,
+  type CategoryDto,
   type ContactDto,
+  type DocumentFileDto,
   type DocumentMode,
   type DocumentSpecialAction,
   type LaborRateDto,
@@ -35,7 +37,9 @@ import {
   PcButton,
   PcCheckbox,
   PcInlineInput,
+  PcRichTextEditor,
   PercentInput,
+  ProjectFilesTree,
   PropertyRow,
   QtyInput,
   RelationPicker,
@@ -61,11 +65,24 @@ const preview = ref<CalcResult | null>(null);
 const loading = ref(true);
 
 const contacts = ref<ContactDto[]>([]);
+const categories = ref<CategoryDto[]>([]);
 const catalogItems = ref<CatalogItemDto[]>([]);
 const machines = ref<MachineDto[]>([]);
 const rates = ref<LaborRateDto[]>([]);
 const units = ref<UnitDto[]>([]);
 const settings = ref<WorkspaceSettingsDto | null>(null);
+
+const creatingCategory = ref(false);
+const newCategoryName = ref("");
+const categoryBusy = ref(false);
+
+const projectFiles = ref<DocumentFileDto[]>([]);
+const fileInputEl = ref<HTMLInputElement | null>(null);
+const folderInputEl = ref<HTMLInputElement | null>(null);
+const uploadProgress = ref<{ done: number; total: number; currentName: string } | null>(null);
+const fileError = ref<string | null>(null);
+const isDraggingFiles = ref(false);
+const syncCloudActive = ref(false);
 
 type CostSectionId = "materials" | "supplies" | "labor" | "machines" | "external";
 const activeCostSection = ref<CostSectionId>("materials");
@@ -111,6 +128,18 @@ const contactOptions = computed<RelationOption[]>(() =>
     title: c.displayName,
     subtitle: c.phone,
   })),
+);
+
+const categoryOptions = computed<RelationOption[]>(() =>
+  categories.value.map((c) => ({
+    id: c.id,
+    icon: "🏷️",
+    title: c.name,
+  })),
+);
+
+const pendingUploadCount = computed(
+  () => projectFiles.value.filter((f) => f.transferStatus === "pending_upload").length,
 );
 
 const productOptions = computed<RelationOption[]>(() =>
@@ -230,6 +259,8 @@ function createBlankDoc(
     icon: TYPE_ICON[qType] ?? "📄",
     title: "",
     description: null,
+    categoryId: null,
+    categoryName: null,
     contactId,
     contactName: null,
     isTemplate: false,
@@ -287,6 +318,7 @@ function buildDraft(d: QuotationDoc, overrideId?: string): QuotationDraft {
     icon: d.icon,
     title: d.title.trim() || "Sin título",
     description: d.description ?? null,
+    categoryId: d.categoryId ?? null,
     contactId: d.contactId ?? null,
     isTemplate: d.isTemplate,
     status: d.status,
@@ -391,20 +423,25 @@ function syncPageMeta() {
 
 async function loadFromRoute() {
   loading.value = true;
-  const [ct, items, mach, rt, un, st] = await Promise.all([
+  fileError.value = null;
+  const [ct, cats, items, mach, rt, un, st, syncCfg] = await Promise.all([
     api.contacts.list(),
+    api.quotations.listCategories(),
     api.catalog.listItems(),
     api.catalog.listMachines(),
     api.catalog.listRates(),
     api.settings.listUnits(),
     api.settings.get(),
+    api.sync.getConfig().catch(() => null),
   ]);
   contacts.value = ct;
+  categories.value = cats;
   catalogItems.value = items;
   machines.value = mach;
   rates.value = rt;
   units.value = un;
   settings.value = st;
+  syncCloudActive.value = syncCfg?.syncMode === "hybrid_cloud";
 
   let loaded: QuotationDoc;
 
@@ -450,6 +487,14 @@ async function loadFromRoute() {
   }
 
   doc.value = loaded;
+  if (!isNew.value && loaded.id) {
+    projectFiles.value = await api.files.list({
+      moduleCode: "quotations",
+      documentId: loaded.id,
+    });
+  } else {
+    projectFiles.value = [];
+  }
   showSuppliesOptional.value = loaded.supplies.length > 0;
   showMachinesOptional.value = loaded.machineLines.length > 0;
   showExternalOptional.value = loaded.externalServices.length > 0;
@@ -841,6 +886,259 @@ async function confirmCreateSale() {
   }
 }
 
+function pickCategory(catId: string | null) {
+  if (!doc.value) return;
+  doc.value.categoryId = catId;
+  doc.value.categoryName = catId
+    ? (categories.value.find((c) => c.id === catId)?.name ?? null)
+    : null;
+}
+
+async function handleQuickCreateCategory() {
+  const name = newCategoryName.value.trim();
+  if (!name || categoryBusy.value || !doc.value) return;
+  categoryBusy.value = true;
+  try {
+    const created = await api.quotations.createCategory(name, "quotation");
+    if (!categories.value.some((c) => c.id === created.id)) {
+      categories.value.push(created);
+      categories.value.sort((a, b) => a.name.localeCompare(b.name));
+    }
+    doc.value.categoryId = created.id;
+    doc.value.categoryName = created.name;
+    newCategoryName.value = "";
+    creatingCategory.value = false;
+  } finally {
+    categoryBusy.value = false;
+  }
+}
+
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const res = typeof reader.result === "string" ? reader.result : "";
+      const comma = res.indexOf(",");
+      resolve(comma >= 0 ? res.slice(comma + 1) : res);
+    };
+    reader.onerror = () => reject(reader.error ?? new Error("Error leyendo archivo"));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function reloadProjectFiles() {
+  if (!doc.value?.id) return;
+  projectFiles.value = await api.files.list({
+    moduleCode: "quotations",
+    documentId: doc.value.id,
+  });
+}
+
+async function attachFileEntries(entries: { file: File; relativeFolder: string }[]) {
+  if (!doc.value?.id || entries.length === 0) return;
+  fileError.value = null;
+  uploadProgress.value = { done: 0, total: entries.length, currentName: entries[0].file.name };
+  try {
+    for (let i = 0; i < entries.length; i++) {
+      const { file, relativeFolder } = entries[i];
+      uploadProgress.value = { done: i, total: entries.length, currentName: file.name };
+      const bytesBase64 = await fileToBase64(file);
+      const saved = await api.files.save({
+        moduleCode: "quotations",
+        documentId: doc.value.id,
+        relativeFolder,
+        fileName: file.name,
+        mimeType: file.type || null,
+        bytesBase64,
+      });
+      if (syncCloudActive.value) {
+        try {
+          await api.files.upload(saved.id);
+        } catch {
+          // Si falla la nube queda marcado pending_upload para el siguiente ciclo de sync
+        }
+      }
+      uploadProgress.value = { done: i + 1, total: entries.length, currentName: file.name };
+    }
+    await reloadProjectFiles();
+  } catch (e) {
+    fileError.value = String(e);
+  } finally {
+    uploadProgress.value = null;
+  }
+}
+
+async function onFilesSelected(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const list = Array.from(input.files ?? []);
+  input.value = "";
+  if (list.length === 0) return;
+  await attachFileEntries(list.map((file) => ({ file, relativeFolder: "" })));
+}
+
+async function onFolderSelected(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const list = Array.from(input.files ?? []);
+  input.value = "";
+  if (list.length === 0) return;
+  const entries = list.map((file) => {
+    const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath || "";
+    const parts = rel.split("/").filter(Boolean);
+    const relativeFolder = parts.length > 1 ? parts.slice(0, -1).join("/") : "";
+    return { file, relativeFolder };
+  });
+  await attachFileEntries(entries);
+}
+
+interface DropEntryLike {
+  isFile: boolean;
+  isDirectory: boolean;
+  name: string;
+  file?: (cb: (f: File) => void, err?: (e: unknown) => void) => void;
+  createReader?: () => {
+    readEntries: (cb: (entries: DropEntryLike[]) => void, err?: (e: unknown) => void) => void;
+  };
+}
+
+async function readDropEntryRecursive(
+  entry: DropEntryLike,
+  parentFolder: string,
+): Promise<{ file: File; relativeFolder: string }[]> {
+  if (entry.isFile && entry.file) {
+    const f = await new Promise<File>((resolve, reject) =>
+      entry.file!(resolve, reject),
+    );
+    return [{ file: f, relativeFolder: parentFolder }];
+  }
+  if (entry.isDirectory && entry.createReader) {
+    const nextFolder = parentFolder ? `${parentFolder}/${entry.name}` : entry.name;
+    const reader = entry.createReader();
+    const allChildren: DropEntryLike[] = [];
+    // readEntries puede devolver lotes de hasta 100 entradas
+    while (true) {
+      const batch = await new Promise<DropEntryLike[]>((resolve, reject) =>
+        reader.readEntries(resolve, reject),
+      );
+      if (batch.length === 0) break;
+      allChildren.push(...batch);
+    }
+    const collected: { file: File; relativeFolder: string }[] = [];
+    for (const child of allChildren) {
+      const sub = await readDropEntryRecursive(child, nextFolder);
+      collected.push(...sub);
+    }
+    return collected;
+  }
+  return [];
+}
+
+async function onDropFiles(event: DragEvent) {
+  isDraggingFiles.value = false;
+  if (!doc.value?.id) return;
+  const items = Array.from(event.dataTransfer?.items ?? []);
+  const webkitEntries = items
+    .map((it) => {
+      const raw = (
+        it as DataTransferItem & { webkitGetAsEntry?: () => unknown }
+      ).webkitGetAsEntry?.();
+      return (raw ?? null) as DropEntryLike | null;
+    })
+    .filter((x): x is DropEntryLike => x !== null);
+
+  if (webkitEntries.length > 0) {
+    const collected: { file: File; relativeFolder: string }[] = [];
+    for (const entry of webkitEntries) {
+      const itemsFromEntry = await readDropEntryRecursive(entry, "");
+      collected.push(...itemsFromEntry);
+    }
+    if (collected.length > 0) {
+      await attachFileEntries(collected);
+      return;
+    }
+  }
+
+  const files = Array.from(event.dataTransfer?.files ?? []);
+  if (files.length > 0) {
+    await attachFileEntries(files.map((file) => ({ file, relativeFolder: "" })));
+  }
+}
+
+async function handleUploadSingleFile(id: string) {
+  fileError.value = null;
+  try {
+    await api.files.upload(id);
+    await reloadProjectFiles();
+  } catch (e) {
+    fileError.value = String(e);
+  }
+}
+
+async function handleUploadPendingFiles() {
+  const pending = projectFiles.value.filter((f) => f.transferStatus === "pending_upload");
+  if (pending.length === 0) return;
+  fileError.value = null;
+  uploadProgress.value = { done: 0, total: pending.length, currentName: pending[0].fileName };
+  try {
+    for (let i = 0; i < pending.length; i++) {
+      uploadProgress.value = {
+        done: i,
+        total: pending.length,
+        currentName: pending[i].fileName,
+      };
+      await api.files.upload(pending[i].id);
+      uploadProgress.value = {
+        done: i + 1,
+        total: pending.length,
+        currentName: pending[i].fileName,
+      };
+    }
+    await reloadProjectFiles();
+  } catch (e) {
+    fileError.value = String(e);
+  } finally {
+    uploadProgress.value = null;
+  }
+}
+
+async function handleDownloadFile(id: string) {
+  fileError.value = null;
+  try {
+    await api.files.download(id);
+    await reloadProjectFiles();
+  } catch (e) {
+    fileError.value = String(e);
+  }
+}
+
+async function handleOpenFile(id: string) {
+  fileError.value = null;
+  try {
+    await api.files.open(id);
+  } catch (e) {
+    fileError.value = String(e);
+  }
+}
+
+async function handleOpenLocalFolder() {
+  if (!doc.value?.id) return;
+  fileError.value = null;
+  try {
+    await api.files.openFolder("quotations", doc.value.id);
+  } catch (e) {
+    fileError.value = String(e);
+  }
+}
+
+async function handleDeleteFile(id: string) {
+  fileError.value = null;
+  try {
+    await api.files.delete(id);
+    await reloadProjectFiles();
+  } catch (e) {
+    fileError.value = String(e);
+  }
+}
+
 onMounted(() => loadFromRoute());
 watch(
   () => [
@@ -916,6 +1214,55 @@ watch(
         </div>
       </PropertyRow>
 
+      <PropertyRow icon="🏷️" label="Categoría">
+        <div v-if="isEdit" class="flex flex-wrap items-center gap-2 w-full">
+          <div class="flex-1 min-w-[180px]">
+            <RelationPicker
+              :model-value="doc.categoryId ?? null"
+              :options="categoryOptions"
+              placeholder="Sin categoría..."
+              @update:model-value="pickCategory($event)"
+            />
+          </div>
+          <form
+            v-if="creatingCategory"
+            @submit.prevent="handleQuickCreateCategory"
+            class="flex items-center gap-1"
+          >
+            <input
+              v-model="newCategoryName"
+              type="text"
+              placeholder="Nombre..."
+              autofocus
+              class="w-32 px-2 py-1 text-xs bg-pc-bg border border-pc-accent-strong rounded-md text-pc-text outline-none"
+            />
+            <PcButton size="sm" variant="ink" type="submit" :disabled="categoryBusy">
+              Crear
+            </PcButton>
+            <PcButton
+              size="sm"
+              variant="ghost"
+              type="button"
+              @click="creatingCategory = false; newCategoryName = ''"
+            >
+              ×
+            </PcButton>
+          </form>
+          <PcButton
+            v-else
+            size="sm"
+            variant="ghost"
+            @click="creatingCategory = true"
+          >
+            + Nueva
+          </PcButton>
+        </div>
+        <div v-else class="px-2">
+          <PcBadge v-if="doc.categoryName" tone="blue">{{ doc.categoryName }}</PcBadge>
+          <span v-else class="text-sm text-pc-muted">Sin categoría</span>
+        </div>
+      </PropertyRow>
+
       <PropertyRow icon="🚦" label="Estado">
         <SelectPill
           v-if="isEdit"
@@ -988,15 +1335,14 @@ watch(
       </PropertyRow>
 
       <PropertyRow icon="📝" label="Descripción">
-        <PcInlineInput
-          v-if="isEdit"
-          :model-value="doc.description ?? ''"
+        <PcRichTextEditor
+          variant="compact"
+          :model-value="doc.description"
+          :readonly="!isEdit"
+          label="Descripción de la cotización"
           placeholder="Notas visibles o alcance..."
           @update:model-value="doc.description = $event"
         />
-        <span v-else class="px-2 text-sm text-pc-text">
-          {{ doc.description || "—" }}
-        </span>
       </PropertyRow>
 
       <PropertyRow v-if="isEdit || doc.imagePath" icon="🖼️" label="Imagen">
@@ -1744,6 +2090,101 @@ watch(
       @update:rounding-step-scaled="doc.roundingStepScaled = $event; recalculate()"
       @update:rounding-target="doc.roundingTarget = $event; recalculate()"
     />
+
+    <!-- ARCHIVOS DEL PROYECTO (Local + Nube S3/Gateway) -->
+    <section class="pc-no-print flex flex-col gap-3 rounded-[10px] border border-pc-border bg-pc-bg p-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-pc-border pb-2">
+        <div class="flex items-center gap-2">
+          <h2 class="text-base font-semibold text-pc-text">📁 Archivos del proyecto</h2>
+          <PcBadge tone="neutral">{{ projectFiles.length }}</PcBadge>
+        </div>
+
+        <div v-if="!isNew" class="flex flex-wrap items-center gap-1.5">
+          <input
+            ref="fileInputEl"
+            type="file"
+            multiple
+            class="hidden"
+            @change="onFilesSelected"
+          />
+          <input
+            ref="folderInputEl"
+            type="file"
+            webkitdirectory
+            multiple
+            class="hidden"
+            @change="onFolderSelected"
+          />
+          <PcButton size="sm" variant="soft" @click="fileInputEl?.click()">
+            📄 Adjuntar archivos
+          </PcButton>
+          <PcButton size="sm" variant="soft" @click="folderInputEl?.click()">
+            📂 Adjuntar carpeta
+          </PcButton>
+          <PcButton
+            v-if="pendingUploadCount > 0"
+            size="sm"
+            variant="ink"
+            @click="handleUploadPendingFiles"
+          >
+            ☁️ Subir pendientes ({{ pendingUploadCount }})
+          </PcButton>
+          <PcButton size="sm" variant="ghost" @click="handleOpenLocalFolder">
+            🗂️ Abrir carpeta local
+          </PcButton>
+          <PcButton
+            size="sm"
+            variant="ghost"
+            @click="router.push({ path: '/archivos', query: { doc: doc.id } })"
+          >
+            📁 Ver en Archivos
+          </PcButton>
+        </div>
+      </div>
+
+      <div v-if="isNew" class="text-xs text-pc-muted py-2">
+        Guarda la cotización primero para adjuntar archivos o carpetas completas del proyecto (ej. modelos STL, renders, diseños o instrucciones).
+      </div>
+
+      <template v-else>
+        <!-- Zona drag & drop -->
+        <div
+          @dragover.prevent="isDraggingFiles = true"
+          @dragleave.prevent="isDraggingFiles = false"
+          @drop.prevent="onDropFiles"
+          class="rounded-[8px] border border-dashed px-4 py-3 text-center text-xs transition-colors"
+          :class="
+            isDraggingFiles
+              ? 'border-pc-accent-strong bg-pc-accent-soft/45 text-pc-text'
+              : 'border-pc-border text-pc-muted bg-pc-sidebar/30'
+          "
+        >
+          Arrastra aquí archivos o carpetas completas del proyecto (se guardan en tu equipo y se organizan en la nube por tipo, categoría y cliente).
+        </div>
+
+        <div v-if="uploadProgress" class="text-xs text-pc-accent-strong font-medium">
+          Guardando archivo {{ uploadProgress.done }} de {{ uploadProgress.total }}:
+          <span class="font-mono">{{ uploadProgress.currentName }}</span>
+        </div>
+
+        <div v-if="fileError" class="text-xs text-red-500">
+          {{ fileError }}
+        </div>
+
+        <div v-if="projectFiles.length === 0" class="text-xs text-pc-faint py-1">
+          Aún no hay archivos adjuntos en esta cotización.
+        </div>
+
+        <ProjectFilesTree
+          v-else
+          :files="projectFiles"
+          @open="handleOpenFile"
+          @upload="handleUploadSingleFile"
+          @download="handleDownloadFile"
+          @delete="handleDeleteFile"
+        />
+      </template>
+    </section>
 
     <!-- PANEL INTERNO (oculto automáticamente en Versión Cliente) -->
     <template #internal>

@@ -80,6 +80,7 @@ pub fn next_folio(tx: &Transaction<'_>, ctx: &Ctx, doc_type: &str) -> Result<Str
 }
 
 const SOFT_DELETE_TABLES: &[&str] = &[
+    "categories",
     "contacts",
     "catalog_items",
     "machines",
@@ -94,6 +95,7 @@ const SOFT_DELETE_TABLES: &[&str] = &[
     "sales",
     "sale_items",
     "production_tasks",
+    "document_files",
 ];
 
 pub fn soft_delete(

@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
 
 use pingu_database::{record_outbox, Ctx, DbError};
@@ -20,9 +20,9 @@ use crate::protocol::{
 };
 use crate::s3::{normalize_s3_prefix, S3Client, S3Config, DEFAULT_S3_REGION};
 use crate::snapshot::{
-    apply_remote_event, extract_image_filename, is_parent_owned_child_table,
-    is_synced_entity_table, read_canonical_record, table_sync_order_rank, ApplyOutcome,
-    SnapshotError,
+    apply_remote_event, extract_document_file_ref, extract_image_filename,
+    is_parent_owned_child_table, is_synced_entity_table, read_canonical_record,
+    table_sync_order_rank, ApplyOutcome, SnapshotError,
 };
 
 #[derive(Debug, Error)]
@@ -793,12 +793,13 @@ async fn run_sync_cycle(
     }
 
     // 3) Push phase (skips any record with an open unresolved conflict)
+    let files_dir = derive_files_dir(attachments_dir);
     let mut total_pushed = 0usize;
     let mut blobs_uploaded = 0usize;
     let mut uploaded_blobs = HashSet::<String>::new();
 
     loop {
-        let Some((ack_only_ids, changes, needed_blobs)) =
+        let Some((ack_only_ids, changes, needed_blobs, needed_files)) =
             collect_pending_push_batch(conn_mutex, ctx, &mut uploaded_blobs)?
         else {
             break;
@@ -826,6 +827,24 @@ async fn run_sync_cycle(
             let resp = with_bearer(http.put(url).body(bytes), token).send().await?;
             let _ = check_status(resp).await?;
             blobs_uploaded += 1;
+        }
+
+        // Upload referenced document project files before pushing records
+        let mut uploaded_file_ids = Vec::<String>::new();
+        for (file_id, local_rel_path, _cloud_key_hint, _mime) in needed_files {
+            let Ok(path) = safe_project_file_path(&files_dir, &local_rel_path) else {
+                continue;
+            };
+            if !path.exists() {
+                continue;
+            }
+            let bytes = fs::read(&path)?;
+            let blob_name = gateway_docfile_blob_name(&file_id);
+            let url = format!("{base}/api/v1/workspaces/{}/blobs/{blob_name}", ctx.workspace_id);
+            let resp = with_bearer(http.put(url).body(bytes), token).send().await?;
+            let _ = check_status(resp).await?;
+            blobs_uploaded += 1;
+            uploaded_file_ids.push(file_id);
         }
 
         // Send push batch
@@ -865,6 +884,12 @@ async fn run_sync_cycle(
                     }
                 }
             }
+            for fid in &uploaded_file_ids {
+                let _ = tx.execute(
+                    "UPDATE document_files SET transfer_status = 'synced' WHERE workspace_id = ?1 AND id = ?2",
+                    params![ctx.workspace_id, fid],
+                );
+            }
             tx.commit()?;
         }
     }
@@ -878,11 +903,50 @@ async fn run_sync_cycle(
     ))
 }
 
+fn derive_files_dir(attachments_dir: &Path) -> PathBuf {
+    attachments_dir
+        .parent()
+        .map(|p| p.join("project_files"))
+        .unwrap_or_else(|| attachments_dir.join("project_files"))
+}
+
+fn gateway_docfile_blob_name(file_id: &str) -> String {
+    let safe: String = file_id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect();
+    format!("docfile_{safe}.bin")
+}
+
+fn safe_project_file_path(files_dir: &Path, local_rel_path: &str) -> Result<PathBuf, SyncError> {
+    let mut joined = files_dir.to_path_buf();
+    for comp in Path::new(local_rel_path).components() {
+        match comp {
+            Component::Normal(s) => joined.push(s),
+            _ => {
+                return Err(SyncError::Config(format!(
+                    "Ruta local de archivo inválida: {local_rel_path}"
+                )));
+            }
+        }
+    }
+    Ok(joined)
+}
+
+#[allow(clippy::type_complexity)]
 fn collect_pending_push_batch(
     conn_mutex: &Mutex<Connection>,
     ctx: &Ctx,
     uploaded_blobs: &mut HashSet<String>,
-) -> Result<Option<(Vec<String>, Vec<SyncChangeDto>, Vec<String>)>, SyncError> {
+) -> Result<
+    Option<(
+        Vec<String>,
+        Vec<SyncChangeDto>,
+        Vec<String>,
+        Vec<(String, String, String, String)>,
+    )>,
+    SyncError,
+> {
     let conn = conn_mutex.lock().unwrap_or_else(|e| e.into_inner());
     let mut stmt = conn.prepare(
         "SELECT o.id, o.table_name, o.record_id, o.operation, o.payload_json, o.base_version, o.hlc_timestamp
@@ -921,6 +985,7 @@ fn collect_pending_push_batch(
     let mut changes = Vec::<SyncChangeDto>::new();
     let mut seen_keys = HashSet::<(String, String)>::new();
     let mut blobs = Vec::<String>::new();
+    let mut files = Vec::<(String, String, String, String)>::new();
 
     let mut deduped = Vec::<(String, String, String, String, String, i64, String)>::new();
     for row in raw_rows.into_iter().rev() {
@@ -964,6 +1029,11 @@ fn collect_pending_push_batch(
                 blobs.push(filename);
             }
         }
+        if let Some(file_ref) = extract_document_file_ref(&table_name, &payload) {
+            if uploaded_blobs.insert(format!("docfile:{}", file_ref.0)) {
+                files.push(file_ref);
+            }
+        }
 
         changes.push(SyncChangeDto {
             outbox_id,
@@ -977,7 +1047,7 @@ fn collect_pending_push_batch(
         });
     }
 
-    Ok(Some((ack_only, changes, blobs)))
+    Ok(Some((ack_only, changes, blobs, files)))
 }
 
 fn ack_outbox_ids(conn_mutex: &Mutex<Connection>, ids: &[String]) -> Result<(), SyncError> {
@@ -1285,12 +1355,13 @@ async fn run_s3_sync_cycle(
     }
 
     // 3) Push phase (skips records with open unresolved conflicts)
+    let files_dir = derive_files_dir(attachments_dir);
     let mut total_pushed = 0usize;
     let mut blobs_uploaded = 0usize;
     let mut uploaded_blobs = HashSet::<String>::new();
 
     loop {
-        let Some((ack_only_ids, changes, needed_blobs)) =
+        let Some((ack_only_ids, changes, needed_blobs, needed_files)) =
             collect_pending_push_batch(conn_mutex, ctx, &mut uploaded_blobs)?
         else {
             break;
@@ -1318,6 +1389,21 @@ async fn run_s3_sync_cycle(
                 .put_bytes(&blob_key, bytes, blob_content_type(&filename))
                 .await?;
             blobs_uploaded += 1;
+        }
+
+        let mut uploaded_file_ids = Vec::<String>::new();
+        for (file_id, local_rel_path, cloud_key_hint, mime_type) in needed_files {
+            let Ok(path) = safe_project_file_path(&files_dir, &local_rel_path) else {
+                continue;
+            };
+            if !path.exists() {
+                continue;
+            }
+            let bytes = fs::read(&path)?;
+            let file_key = client.workspace_key(&ctx.workspace_id, &format!("files/{cloud_key_hint}"));
+            client.put_bytes(&file_key, bytes, &mime_type).await?;
+            blobs_uploaded += 1;
+            uploaded_file_ids.push(file_id);
         }
 
         let batch = S3BatchFile {
@@ -1357,6 +1443,12 @@ async fn run_s3_sync_cycle(
                 mark_record_synced(&tx, ctx, ch);
                 total_pushed += 1;
             }
+            for fid in &uploaded_file_ids {
+                let _ = tx.execute(
+                    "UPDATE document_files SET transfer_status = 'synced' WHERE workspace_id = ?1 AND id = ?2",
+                    params![ctx.workspace_id, fid],
+                );
+            }
             tx.commit()?;
         }
     }
@@ -1368,4 +1460,164 @@ async fn run_s3_sync_cycle(
         blobs_uploaded,
         blobs_downloaded,
     ))
+}
+
+pub async fn upload_document_file_now(
+    http: &reqwest::Client,
+    conn_mutex: &Mutex<Connection>,
+    ctx_mutex: &Mutex<Ctx>,
+    files_dir: &Path,
+    file_id: &str,
+) -> Result<(), SyncError> {
+    let ctx = ctx_mutex.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let (raw, local_rel_path, cloud_key_hint, mime_type) = {
+        let conn = conn_mutex.lock().unwrap_or_else(|e| e.into_inner());
+        let raw = read_raw_sync_credentials(&conn, &ctx.workspace_id)?;
+        if raw.sync_mode != "hybrid_cloud" {
+            return Err(SyncError::Config(
+                "Activa la sincronización en la nube en Configuración para subir archivos.".into(),
+            ));
+        }
+        let (rel, hint, mime): (String, String, String) = conn
+            .query_row(
+                "SELECT local_rel_path, cloud_key_hint, mime_type
+                 FROM document_files
+                 WHERE workspace_id = ?1 AND id = ?2 AND deleted_at IS NULL",
+                params![ctx.workspace_id, file_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .map_err(|_| SyncError::Config(format!("Archivo no encontrado: {file_id}")))?;
+        (raw, rel, hint, mime)
+    };
+
+    let disk_path = safe_project_file_path(files_dir, &local_rel_path)?;
+    if !disk_path.exists() {
+        return Err(SyncError::Config(
+            "El archivo no existe localmente en este dispositivo.".into(),
+        ));
+    }
+    let bytes = fs::read(&disk_path)?;
+
+    if raw.sync_provider == "s3" {
+        let cfg = S3Config {
+            endpoint: raw.cloud_endpoint.clone().unwrap_or_default(),
+            bucket: raw.s3_bucket.clone().unwrap_or_default(),
+            region: raw.s3_region.clone(),
+            prefix: raw.s3_prefix.clone(),
+            access_key: raw.s3_access_key.clone().unwrap_or_default(),
+            secret_key: raw.s3_secret_key.clone().unwrap_or_default(),
+        };
+        let client = S3Client::new(http, cfg)?;
+        let key = client.workspace_key(&ctx.workspace_id, &format!("files/{cloud_key_hint}"));
+        client.put_bytes(&key, bytes, &mime_type).await?;
+    } else {
+        let Some(ep) = raw.cloud_endpoint.as_deref().filter(|s| !s.trim().is_empty()) else {
+            return Err(SyncError::Config(
+                "Falta configurar la URL del servidor de sincronización.".into(),
+            ));
+        };
+        let base = ep.trim().trim_end_matches('/');
+        let url = format!(
+            "{base}/api/v1/workspaces/{}/blobs/{}",
+            ctx.workspace_id,
+            gateway_docfile_blob_name(file_id)
+        );
+        let resp = with_bearer(http.put(url).body(bytes), raw.sync_token.as_deref())
+            .send()
+            .await?;
+        let _ = check_status(resp).await?;
+    }
+
+    {
+        let conn = conn_mutex.lock().unwrap_or_else(|e| e.into_inner());
+        conn.execute(
+            "UPDATE document_files SET transfer_status = 'synced' WHERE workspace_id = ?1 AND id = ?2",
+            params![ctx.workspace_id, file_id],
+        )?;
+    }
+    Ok(())
+}
+
+pub async fn download_document_file_now(
+    http: &reqwest::Client,
+    conn_mutex: &Mutex<Connection>,
+    ctx_mutex: &Mutex<Ctx>,
+    files_dir: &Path,
+    file_id: &str,
+) -> Result<PathBuf, SyncError> {
+    let ctx = ctx_mutex.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let (raw, local_rel_path, cloud_key_hint) = {
+        let conn = conn_mutex.lock().unwrap_or_else(|e| e.into_inner());
+        let raw = read_raw_sync_credentials(&conn, &ctx.workspace_id)?;
+        let (rel, hint): (String, String) = conn
+            .query_row(
+                "SELECT local_rel_path, cloud_key_hint
+                 FROM document_files
+                 WHERE workspace_id = ?1 AND id = ?2 AND deleted_at IS NULL",
+                params![ctx.workspace_id, file_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .map_err(|_| SyncError::Config(format!("Archivo no encontrado: {file_id}")))?;
+        (raw, rel, hint)
+    };
+
+    let disk_path = safe_project_file_path(files_dir, &local_rel_path)?;
+    if raw.sync_mode != "hybrid_cloud" {
+        if disk_path.exists() {
+            return Ok(disk_path);
+        }
+        return Err(SyncError::Config(
+            "El archivo no está descargado localmente y el modo nube está desactivado.".into(),
+        ));
+    }
+
+    let bytes = if raw.sync_provider == "s3" {
+        let cfg = S3Config {
+            endpoint: raw.cloud_endpoint.clone().unwrap_or_default(),
+            bucket: raw.s3_bucket.clone().unwrap_or_default(),
+            region: raw.s3_region.clone(),
+            prefix: raw.s3_prefix.clone(),
+            access_key: raw.s3_access_key.clone().unwrap_or_default(),
+            secret_key: raw.s3_secret_key.clone().unwrap_or_default(),
+        };
+        let client = S3Client::new(http, cfg)?;
+        let key = client.workspace_key(&ctx.workspace_id, &format!("files/{cloud_key_hint}"));
+        client.get_bytes(&key).await?.ok_or_else(|| {
+            SyncError::Config(format!(
+                "El archivo aún no ha sido subido a la nube ({cloud_key_hint})."
+            ))
+        })?
+    } else {
+        let Some(ep) = raw.cloud_endpoint.as_deref().filter(|s| !s.trim().is_empty()) else {
+            return Err(SyncError::Config(
+                "Falta configurar la URL del servidor de sincronización.".into(),
+            ));
+        };
+        let base = ep.trim().trim_end_matches('/');
+        let url = format!(
+            "{base}/api/v1/workspaces/{}/blobs/{}",
+            ctx.workspace_id,
+            gateway_docfile_blob_name(file_id)
+        );
+        let resp = with_bearer(http.get(url), raw.sync_token.as_deref())
+            .send()
+            .await?;
+        let resp = check_status(resp).await?;
+        resp.bytes().await?.to_vec()
+    };
+
+    if let Some(parent) = disk_path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(&disk_path, &bytes)?;
+
+    {
+        let conn = conn_mutex.lock().unwrap_or_else(|e| e.into_inner());
+        conn.execute(
+            "UPDATE document_files SET transfer_status = 'synced' WHERE workspace_id = ?1 AND id = ?2",
+            params![ctx.workspace_id, file_id],
+        )?;
+    }
+
+    Ok(disk_path)
 }

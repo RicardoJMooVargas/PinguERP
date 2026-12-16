@@ -27,7 +27,7 @@ import {
   MoneyText,
   PcBadge,
   PcButton,
-  PcInlineInput,
+  PcRichTextEditor,
   PropertyRow,
   QtyInput,
   RelationPicker,
@@ -368,15 +368,14 @@ watch(
       </PropertyRow>
 
       <PropertyRow icon="📝" label="Nota para cliente">
-        <PcInlineInput
-          v-if="isEdit"
-          :model-value="sale.notesForCustomer ?? ''"
+        <PcRichTextEditor
+          variant="compact"
+          :model-value="sale.notesForCustomer"
+          :readonly="!isEdit"
+          label="Nota para el cliente"
           placeholder="Mensaje visible en la nota..."
           @update:model-value="sale.notesForCustomer = $event"
         />
-        <span v-else class="px-2 text-sm text-pc-text">
-          {{ sale.notesForCustomer || "—" }}
-        </span>
       </PropertyRow>
 
       <PropertyRow v-if="isEdit || sale.imagePath" icon="🖼️" label="Imagen">

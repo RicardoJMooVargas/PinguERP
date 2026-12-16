@@ -7,6 +7,7 @@ import {
   MoneyInput,
   MoneyText,
   PcInlineInput,
+  PcRichTextEditor,
   PropertyRow,
   usePageShell,
 } from "@pingu/design-system";
@@ -249,13 +250,14 @@ watch(
       </PropertyRow>
 
       <PropertyRow icon="📝" label="Notas">
-        <PcInlineInput
-          v-if="isEdit"
-          :model-value="machine.notes ?? ''"
+        <PcRichTextEditor
+          variant="compact"
+          :model-value="machine.notes"
+          :readonly="!isEdit"
+          label="Notas de la máquina"
           placeholder="Notas de operación..."
           @update:model-value="machine.notes = $event"
         />
-        <span v-else class="px-2 text-sm text-pc-text">{{ machine.notes || "—" }}</span>
       </PropertyRow>
     </template>
   </DocumentPageTemplate>

@@ -14,6 +14,7 @@ import {
   PcBadge,
   PcButton,
   PcInlineInput,
+  PcRichTextEditor,
   PropertyRow,
   SelectPill,
   usePageShell,
@@ -329,13 +330,14 @@ watch(
       </PropertyRow>
 
       <PropertyRow icon="📝" label="Notas">
-        <PcInlineInput
-          v-if="isEdit"
-          :model-value="contact.notes ?? ''"
+        <PcRichTextEditor
+          variant="compact"
+          :model-value="contact.notes"
+          :readonly="!isEdit"
+          label="Notas del contacto"
           placeholder="Notas internas del contacto..."
           @update:model-value="contact.notes = $event"
         />
-        <span v-else class="px-2 text-sm text-pc-text">{{ contact.notes || "—" }}</span>
       </PropertyRow>
     </template>
 

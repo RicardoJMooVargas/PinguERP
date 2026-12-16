@@ -2,6 +2,7 @@ pub mod app;
 pub mod attachments;
 pub mod catalog;
 pub mod contacts;
+pub mod files;
 pub mod quotations;
 pub mod sales;
 pub mod settings;

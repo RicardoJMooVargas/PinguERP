@@ -20,6 +20,7 @@ import {
   MoneyText,
   PcBadge,
   PcInlineInput,
+  PcRichTextEditor,
   PercentInput,
   PropertyRow,
   QtyInput,
@@ -397,13 +398,14 @@ watch(
       </PropertyRow>
 
       <PropertyRow icon="📝" label="Descripción">
-        <PcInlineInput
-          v-if="isEdit"
-          :model-value="item.description ?? ''"
+        <PcRichTextEditor
+          variant="compact"
+          :model-value="item.description"
+          :readonly="!isEdit"
+          label="Descripción del ítem"
           placeholder="Descripción opcional..."
           @update:model-value="item.description = $event"
         />
-        <span v-else class="px-2 text-sm text-pc-text">{{ item.description || "—" }}</span>
       </PropertyRow>
     </template>
 

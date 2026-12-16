@@ -40,6 +40,8 @@ const MODULE_LABELS: Record<string, string> = {
   sales: "Ventas",
   catalog: "Catálogo",
   contacts: "Contactos",
+  tasks: "Tareas",
+  files: "Archivos",
 };
 
 const grouped = computed(() => {

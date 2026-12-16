@@ -228,7 +228,7 @@ function onDocContextMenu(event: MouseEvent, _mod: ErpUiModule, doc: DocRef) {
               class="flex-1 min-w-0 flex items-center gap-2 py-0.5 truncate"
             >
               <span class="shrink-0 leading-none">{{ mod.icon }}</span>
-              <span class="truncate font-medium">{{ mod.name }}</span>
+              <span class="truncate font-semibold">{{ mod.name }}</span>
             </RouterLink>
 
             <button
@@ -243,16 +243,23 @@ function onDocContextMenu(event: MouseEvent, _mod: ErpUiModule, doc: DocRef) {
           </div>
 
           <!-- Expanded Recent Documents -->
-          <div v-if="expanded[mod.id]" class="pl-5 pr-1 py-0.5 flex flex-col gap-0.5">
+          <div
+            v-if="expanded[mod.id]"
+            class="ml-[33px] pl-2.5 pr-1 my-0.5 py-0.5 border-l border-pc-border/80 flex flex-col gap-0.5"
+          >
             <RouterLink
               v-for="doc in recentDocsForModule(mod.id)"
               :key="doc.id"
               :to="docRefToPath(doc)"
               @contextmenu.prevent="onDocContextMenu($event, mod, doc)"
-              class="flex items-center gap-2 px-2 py-1 rounded-[5px] text-xs transition-colors truncate"
-              :class="route.path === docRefToPath(doc) ? 'bg-pc-active text-pc-text font-medium' : 'text-pc-muted hover:bg-pc-hover hover:text-pc-text'"
+              class="relative min-w-0 flex items-center gap-1.5 px-2 py-1 rounded-[5px] text-[12px] transition-colors before:content-[''] before:absolute before:-left-2.5 before:top-1/2 before:w-2 before:h-px before:bg-pc-border/80"
+              :class="
+                route.path === docRefToPath(doc)
+                  ? 'bg-pc-active text-pc-text font-medium before:bg-pc-accent-strong'
+                  : 'text-pc-muted hover:bg-pc-hover hover:text-pc-text hover:before:bg-pc-accent'
+              "
             >
-              <span class="shrink-0 leading-none">{{ doc.icon || "📄" }}</span>
+              <span class="text-[11px] opacity-85 shrink-0 leading-none">{{ doc.icon || "📄" }}</span>
               <span class="truncate">{{ doc.title }}</span>
             </RouterLink>
             <div
@@ -406,16 +413,23 @@ function onDocContextMenu(event: MouseEvent, _mod: ErpUiModule, doc: DocRef) {
               </button>
             </div>
 
-            <div v-if="expanded[mod.id]" class="pl-5 pr-1 py-0.5 flex flex-col gap-0.5">
+            <div
+              v-if="expanded[mod.id]"
+              class="ml-[33px] pl-2.5 pr-1 my-0.5 py-0.5 border-l border-pc-border/80 flex flex-col gap-0.5"
+            >
               <RouterLink
                 v-for="doc in recentDocsForModule(mod.id)"
                 :key="'peek-doc-' + doc.id"
                 :to="docRefToPath(doc)"
                 @contextmenu.prevent="onDocContextMenu($event, mod, doc)"
-                class="flex items-center gap-2 px-2 py-1 rounded-[6px] text-xs transition-colors truncate"
-                :class="route.path === docRefToPath(doc) ? 'bg-pc-active text-pc-text font-medium' : 'text-pc-muted hover:bg-pc-hover hover:text-pc-text'"
+                class="relative min-w-0 flex items-center gap-1.5 px-2 py-1 rounded-[6px] text-[12px] transition-colors before:content-[''] before:absolute before:-left-2.5 before:top-1/2 before:w-2 before:h-px before:bg-pc-border/80"
+                :class="
+                  route.path === docRefToPath(doc)
+                    ? 'bg-pc-active text-pc-text font-medium before:bg-pc-accent-strong'
+                    : 'text-pc-muted hover:bg-pc-hover hover:text-pc-text hover:before:bg-pc-accent'
+                "
               >
-                <span class="shrink-0 leading-none">{{ doc.icon || "📄" }}</span>
+                <span class="text-[11px] opacity-85 shrink-0 leading-none">{{ doc.icon || "📄" }}</span>
                 <span class="truncate">{{ doc.title }}</span>
               </RouterLink>
               <div
@@ -566,16 +580,23 @@ function onDocContextMenu(event: MouseEvent, _mod: ErpUiModule, doc: DocRef) {
               </button>
             </div>
 
-            <div v-if="expanded[mod.id]" class="pl-6 pr-1 py-0.5 flex flex-col gap-0.5">
+            <div
+              v-if="expanded[mod.id]"
+              class="ml-[42px] pl-3 pr-1 my-0.5 py-0.5 border-l border-pc-border/80 flex flex-col gap-0.5"
+            >
               <RouterLink
                 v-for="doc in recentDocsForModule(mod.id)"
                 :key="'mob-doc-' + doc.id"
                 :to="docRefToPath(doc)"
                 @click="emit('close-mobile')"
-                class="flex items-center gap-2 px-2.5 py-1.5 rounded-[6px] text-[13px] transition-colors truncate"
-                :class="route.path === docRefToPath(doc) ? 'bg-pc-active text-pc-text font-medium' : 'text-pc-muted hover:bg-pc-hover hover:text-pc-text'"
+                class="relative min-w-0 flex items-center gap-2 px-2.5 py-1.5 rounded-[6px] text-[13px] transition-colors before:content-[''] before:absolute before:-left-3 before:top-1/2 before:w-2.5 before:h-px before:bg-pc-border/80"
+                :class="
+                  route.path === docRefToPath(doc)
+                    ? 'bg-pc-active text-pc-text font-medium before:bg-pc-accent-strong'
+                    : 'text-pc-muted hover:bg-pc-hover hover:text-pc-text hover:before:bg-pc-accent'
+                "
               >
-                <span class="shrink-0 leading-none">{{ doc.icon || "📄" }}</span>
+                <span class="text-[12px] opacity-85 shrink-0 leading-none">{{ doc.icon || "📄" }}</span>
                 <span class="truncate">{{ doc.title }}</span>
               </RouterLink>
               <div

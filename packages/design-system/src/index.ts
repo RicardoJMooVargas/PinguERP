@@ -27,6 +27,18 @@ export { default as InternalPanel, type CostBreakdownItem } from "./organisms/In
 export { default as QuickFindDialog } from "./organisms/QuickFindDialog.vue";
 export { default as TrashDialog } from "./organisms/TrashDialog.vue";
 export { default as ContextMenu } from "./organisms/ContextMenu.vue";
+export { default as ProjectFilesTree } from "./organisms/ProjectFilesTree.vue";
+export type { FileTreeFolderNode } from "./organisms/ProjectFilesTreeNode.vue";
+export { default as RichTextSurface } from "./organisms/RichTextSurface.vue";
+export { default as PcRichTextEditor } from "./organisms/PcRichTextEditor.vue";
+
+export {
+  sanitizeRichText,
+  richTextToPlainText,
+  isRichTextEmpty,
+  type RichTextCommand,
+  type RichTextActiveFormats,
+} from "./utils/richText";
 
 export {
   default as ModuleHomeTemplate,

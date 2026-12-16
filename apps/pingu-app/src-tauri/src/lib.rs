@@ -19,6 +19,8 @@ pub fn run() {
             let db_path_str = db_path.to_string_lossy().to_string();
             let attachments_dir = dir.join("attachments");
             std::fs::create_dir_all(&attachments_dir)?;
+            let files_dir = dir.join("project_files");
+            std::fs::create_dir_all(&files_dir)?;
             let (conn, ctx) = pingu_database::init_db(&db_path)?;
 
             let conn_arc = Arc::new(Mutex::new(conn));
@@ -71,6 +73,7 @@ pub fn run() {
                 ctx: ctx_arc,
                 db_path: db_path_str,
                 attachments_dir,
+                files_dir,
                 http,
             });
             Ok(())
@@ -127,6 +130,18 @@ pub fn run() {
             commands::quotations::duplicate_quotation,
             commands::quotations::delete_quotation,
             commands::quotations::publish_quotation_as_product,
+            commands::quotations::list_quotation_categories,
+            commands::quotations::create_quotation_category,
+            commands::quotations::delete_quotation_category,
+            commands::files::list_document_files,
+            commands::files::files_summary,
+            commands::files::save_document_file,
+            commands::files::delete_document_file,
+            commands::files::upload_document_file,
+            commands::files::download_document_file,
+            commands::files::open_document_file,
+            commands::files::open_document_folder,
+            commands::files::read_document_file_data_url,
             commands::sales::list_sales,
             commands::sales::get_sale,
             commands::sales::create_sale_from_quotation,

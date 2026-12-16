@@ -184,6 +184,29 @@ fn query_recent_for_module(
                 out.push(r?);
             }
         }
+        "files" => {
+            let mut stmt = conn.prepare(
+                "SELECT f.id, f.module_code, f.file_name, COALESCE(q.title, f.relative_folder), f.updated_at
+                 FROM document_files f
+                 LEFT JOIN quotations q ON f.module_code = 'quotations' AND q.id = f.document_id AND q.deleted_at IS NULL
+                 WHERE f.workspace_id = ?1 AND f.deleted_at IS NULL
+                 ORDER BY f.updated_at DESC, f.id DESC LIMIT ?2",
+            )?;
+            let rows = stmt.query_map(params![workspace_id, limit], |r| {
+                Ok(DocRef {
+                    module: "files".to_string(),
+                    kind: r.get(1)?,
+                    id: r.get(0)?,
+                    icon: "📄".to_string(),
+                    title: r.get(2)?,
+                    subtitle: r.get(3)?,
+                    updated_at: r.get(4)?,
+                })
+            })?;
+            for r in rows {
+                out.push(r?);
+            }
+        }
         _ => {}
     }
     Ok(out)
@@ -263,6 +286,7 @@ pub fn complete_onboarding(
 
         if inp.start_clean.unwrap_or(false) {
             let delete_order = [
+                "document_files",
                 "production_tasks",
                 "sync_outbox",
                 "sync_conflicts",
@@ -521,6 +545,9 @@ pub fn list_trash(state: State<'_, AppState>) -> AppResult<Vec<TrashItemDto>> {
          UNION ALL
          SELECT 'tasks' as m, production_status as k, id, COALESCE(icon, '📋'), title, source_type, deleted_at
          FROM production_tasks WHERE workspace_id = ?1 AND deleted_at IS NOT NULL
+         UNION ALL
+         SELECT 'files' as m, module_code as k, id, '📄', file_name, relative_folder, deleted_at
+         FROM document_files WHERE workspace_id = ?1 AND deleted_at IS NOT NULL
          ORDER BY deleted_at DESC",
     )?;
     let rows = stmt.query_map(params![ctx.workspace_id], |r| {
@@ -555,6 +582,7 @@ pub fn restore_doc(
         ("catalog", Some("rate")) => "labor_and_process_rates",
         ("catalog", _) => "catalog_items",
         ("tasks", _) => "production_tasks",
+        ("files", _) => "document_files",
         _ => return Err(AppError::Message(format!("Unknown module: {module}"))),
     };
 

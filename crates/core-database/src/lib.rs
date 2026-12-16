@@ -15,6 +15,7 @@ const MIGRATION_0003: &str = include_str!("../migrations/0003_cloud_sync_config.
 const MIGRATION_0004: &str = include_str!("../migrations/0004_s3_sync_config.sql");
 const MIGRATION_0005: &str = include_str!("../migrations/0005_onboarding_flag.sql");
 const MIGRATION_0006: &str = include_str!("../migrations/0006_production_tasks.sql");
+const MIGRATION_0007: &str = include_str!("../migrations/0007_document_files.sql");
 
 #[derive(Debug, Error)]
 pub enum DbError {
@@ -89,6 +90,12 @@ pub fn migrate(conn: &mut Connection) -> Result<(), DbError> {
         let tx = conn.transaction()?;
         tx.execute_batch(MIGRATION_0006)?;
         tx.execute_batch("PRAGMA user_version = 6;")?;
+        tx.commit()?;
+    }
+    if version < 7 {
+        let tx = conn.transaction()?;
+        tx.execute_batch(MIGRATION_0007)?;
+        tx.execute_batch("PRAGMA user_version = 7;")?;
         tx.commit()?;
     }
     Ok(())

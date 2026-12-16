@@ -789,6 +789,7 @@ mod tests {
             title: "Figura Dragón".to_string(),
             description: None,
             contact_id: None,
+            category_id: None,
             is_template: true,
             status: "ready".to_string(),
             batch_qty_scaled: 10_000,

@@ -1,7 +1,11 @@
 import type {
   CatalogItemDetailDto,
+  CategoryDto,
   ContactDetailDto,
   DocRef,
+  DocumentFileDto,
+  FileFilterInput,
+  FilesSummaryDto,
   IpcTransport,
   LaborRateDto,
   MachineDto,
@@ -9,6 +13,7 @@ import type {
   QuotationDoc,
   QuotationDraft,
   SaleDoc,
+  SaveDocumentFileInput,
   SyncConfigDto,
   TrashItemDto,
   UnitDto,
@@ -20,6 +25,13 @@ export const MOCK_MARKER = "__PINGU_DEV_MOCK_ONLY__";
 
 const now = Date.now();
 const mockAttachments = new Map<string, string>();
+const mockDocFilePayloads = new Map<string, string>();
+
+const categories: CategoryDto[] = [
+  { id: "cat-1", name: "Impresión 3D", appliesTo: "quotation", updatedAt: now - 86400000 },
+  { id: "cat-2", name: "Llaveros y souvenirs", appliesTo: "quotation", updatedAt: now - 72000000 },
+  { id: "cat-3", name: "Diseño personalizado", appliesTo: "quotation", updatedAt: now - 36000000 },
+];
 let mockOnboardingCompleted =
   typeof window !== "undefined"
     ? !window.location.search.includes("onboarding=1")
@@ -290,6 +302,8 @@ const quotations: QuotationDoc[] = [
     icon: "🐉",
     title: "Figura Dragón 15cm",
     description: "Impresión 3D en PLA con armado y lijado",
+    categoryId: "cat-1",
+    categoryName: "Impresión 3D",
     contactId: "c-1",
     contactName: "Cliente Mostrador",
     isTemplate: true,
@@ -490,6 +504,136 @@ const mockTasks: ProductionTaskDto[] = [
   },
 ];
 
+const mockDocFiles: DocumentFileDto[] = [
+  {
+    id: "df-1",
+    moduleCode: "quotations",
+    documentId: "q-1",
+    documentFolio: "COT-D01-000001",
+    documentTitle: "Figura Dragón 15cm",
+    quotationType: "production",
+    categoryId: "cat-1",
+    categoryName: "Impresión 3D",
+    contactId: "c-1",
+    contactName: "Cliente Mostrador",
+    relativeFolder: "modelos/stl",
+    fileName: "dragon_15cm_cuerpo.stl",
+    mimeType: "model/stl",
+    sizeBytes: 2457600,
+    sha256Hash: "mockhash1",
+    localRelPath: "quotations/q-1/modelos/stl/dragon_15cm_cuerpo.stl",
+    localExists: true,
+    cloudKeyHint:
+      "Cotizaciones/Produccion/Impresion_3D/Cliente_Mostrador/COT-D01-000001_Figura_Dragon_15cm/modelos/stl/dragon_15cm_cuerpo.stl",
+    transferStatus: "synced",
+    notes: null,
+    createdAt: now - 3600 * 1000,
+    updatedAt: now - 1800 * 1000,
+  },
+  {
+    id: "df-2",
+    moduleCode: "quotations",
+    documentId: "q-1",
+    documentFolio: "COT-D01-000001",
+    documentTitle: "Figura Dragón 15cm",
+    quotationType: "production",
+    categoryId: "cat-1",
+    categoryName: "Impresión 3D",
+    contactId: "c-1",
+    contactName: "Cliente Mostrador",
+    relativeFolder: "",
+    fileName: "referencia_acabado.txt",
+    mimeType: "text/plain",
+    sizeBytes: 1240,
+    sha256Hash: "mockhash2",
+    localRelPath: "quotations/q-1/referencia_acabado.txt",
+    localExists: true,
+    cloudKeyHint:
+      "Cotizaciones/Produccion/Impresion_3D/Cliente_Mostrador/COT-D01-000001_Figura_Dragon_15cm/referencia_acabado.txt",
+    transferStatus: "pending_upload",
+    notes: null,
+    createdAt: now - 1200 * 1000,
+    updatedAt: now - 1200 * 1000,
+  },
+];
+
+function sanitizeMockSeg(s: string): string {
+  const cleaned = s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-zA-Z0-9._-]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  return cleaned || "sin_nombre";
+}
+
+function enrichMockDocFile(f: DocumentFileDto): DocumentFileDto {
+  if (f.moduleCode === "quotations") {
+    const q = quotations.find((x) => x.id === f.documentId);
+    if (q) {
+      const typeSeg =
+        q.quotationType === "production"
+          ? "Produccion"
+          : q.quotationType === "service"
+            ? "Servicios"
+            : "Productos";
+      const catName = q.categoryId
+        ? (categories.find((c) => c.id === q.categoryId)?.name ?? q.categoryName ?? null)
+        : null;
+      const cliName = q.contactId
+        ? (contacts.find((c) => c.id === q.contactId)?.displayName ?? q.contactName ?? null)
+        : null;
+      const folderPart = f.relativeFolder ? `${f.relativeFolder}/` : "";
+      return {
+        ...f,
+        documentFolio: q.folio,
+        documentTitle: q.title,
+        quotationType: q.quotationType,
+        categoryId: q.categoryId ?? null,
+        categoryName: catName,
+        contactId: q.contactId ?? null,
+        contactName: cliName,
+        cloudKeyHint: `Cotizaciones/${typeSeg}/${sanitizeMockSeg(catName || "Sin_Categoria")}/${sanitizeMockSeg(cliName || "Sin_Cliente")}/${sanitizeMockSeg(`${q.folio}_${q.title}`)}/${folderPart}${f.fileName}`,
+      };
+    }
+  }
+  return f;
+}
+
+function filterMockDocFiles(filter?: FileFilterInput | null): DocumentFileDto[] {
+  const f = filter ?? {};
+  const q = (f.search ?? "").trim().toLowerCase();
+  return mockDocFiles
+    .map(enrichMockDocFile)
+    .filter((item) => {
+      if (f.moduleCode && item.moduleCode !== f.moduleCode) return false;
+      if (f.documentId && item.documentId !== f.documentId) return false;
+      if (f.quotationType && item.quotationType !== f.quotationType) return false;
+      if (f.categoryId) {
+        if (f.categoryId === "__none__" && item.categoryId) return false;
+        if (f.categoryId !== "__none__" && item.categoryId !== f.categoryId) return false;
+      }
+      if (f.contactId) {
+        if (f.contactId === "__none__" && item.contactId) return false;
+        if (f.contactId !== "__none__" && item.contactId !== f.contactId) return false;
+      }
+      if (q) {
+        const hay = [
+          item.fileName,
+          item.relativeFolder,
+          item.documentFolio ?? "",
+          item.documentTitle ?? "",
+          item.categoryName ?? "",
+          item.contactName ?? "",
+        ]
+          .join(" ")
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
 function computeMockPriority(t: ProductionTaskDto): void {
   let score = 0;
   if (t.isPinned) score += 100000;
@@ -633,6 +777,21 @@ export const mockTransport: IpcTransport = async <T>(
     }
     case "list_recent_docs": {
       const m = String(args.module || "");
+      if (m === "files") {
+        return mockDocFiles
+          .map(enrichMockDocFile)
+          .sort((a, b) => b.updatedAt - a.updatedAt)
+          .slice(0, Number(args.limit || 5))
+          .map((f) => ({
+            module: "files",
+            kind: f.quotationType || "file",
+            id: f.documentId,
+            icon: "📁",
+            title: f.fileName,
+            subtitle: `${f.documentFolio ?? f.documentId} · ${f.relativeFolder || "Raíz"}`,
+            updatedAt: f.updatedAt,
+          })) as T;
+      }
       return allRefs()
         .filter((r) => r.module === m)
         .sort((a, b) => b.updatedAt - a.updatedAt)
@@ -797,10 +956,26 @@ export const mockTransport: IpcTransport = async <T>(
     }
     case "delete_rate":
       return undefined as T;
-    case "list_quotations":
-      return quotations as T;
-    case "get_quotation":
-      return (quotations.find((q) => q.id === args.id) ?? quotations[0]) as T;
+    case "list_quotations": {
+      const qt = args.quotationType ? String(args.quotationType) : null;
+      return quotations
+        .filter((q) => !qt || q.quotationType === qt)
+        .map((q) => ({
+          ...q,
+          categoryName: q.categoryId
+            ? (categories.find((c) => c.id === q.categoryId)?.name ?? q.categoryName ?? null)
+            : null,
+        })) as T;
+    }
+    case "get_quotation": {
+      const found = quotations.find((q) => q.id === args.id) ?? quotations[0];
+      return {
+        ...found,
+        categoryName: found.categoryId
+          ? (categories.find((c) => c.id === found.categoryId)?.name ?? found.categoryName ?? null)
+          : null,
+      } as T;
+    }
     case "create_quotation": {
       const qt = String(args.quotationType || "production") as any;
       const q: QuotationDoc = {
@@ -810,6 +985,8 @@ export const mockTransport: IpcTransport = async <T>(
         quotationType: qt,
         icon: qt === "production" ? "🏭" : qt === "service" ? "🛠️" : "🛒",
         title: "Sin título",
+        categoryId: null,
+        categoryName: null,
         productLines: [],
         materials: [],
         supplies: [],
@@ -861,13 +1038,25 @@ export const mockTransport: IpcTransport = async <T>(
       const draft = args.draft as QuotationDraft;
       const idx = quotations.findIndex((q) => q.id === draft.id);
       if (idx >= 0) {
+        const catId = draft.categoryId ?? null;
+        const catName = catId
+          ? (categories.find((c) => c.id === catId)?.name ?? null)
+          : null;
+        const contactId = draft.contactId ?? null;
+        const contactName = contactId
+          ? (contacts.find((c) => c.id === contactId)?.displayName ?? null)
+          : null;
         quotations[idx] = {
           ...quotations[idx],
           title: draft.title,
           icon: draft.icon || quotations[idx].icon,
+          description: draft.description ?? null,
           quotationType: draft.quotationType,
           status: draft.status,
-          contactId: draft.contactId ?? null,
+          categoryId: catId,
+          categoryName: catName,
+          contactId,
+          contactName,
           isTemplate: draft.isTemplate,
           imagePath: draft.imagePath ?? null,
           updatedAt: Date.now(),
@@ -876,12 +1065,53 @@ export const mockTransport: IpcTransport = async <T>(
       }
       return quotations[0] as T;
     }
-    case "duplicate_quotation":
-      return quotations[0] as T;
+    case "duplicate_quotation": {
+      const src = quotations.find((q) => q.id === args.id) ?? quotations[0];
+      const copy: QuotationDoc = {
+        ...src,
+        id: `q-${Date.now()}`,
+        folio: `COT-D01-00000${quotations.length + 1}`,
+        title: `${src.title} (copia)`,
+        status: "draft",
+        sales: [],
+        updatedAt: Date.now(),
+      };
+      quotations.unshift(copy);
+      return copy as T;
+    }
     case "delete_quotation":
       return undefined as T;
     case "publish_quotation_as_product":
       return quotations[0] as T;
+    case "list_quotation_categories":
+      return [...categories].sort((a, b) => a.name.localeCompare(b.name)) as T;
+    case "create_quotation_category": {
+      const name = String(args.name || "").trim();
+      const existing = categories.find(
+        (c) => c.name.toLowerCase() === name.toLowerCase(),
+      );
+      if (existing) return existing as T;
+      const cat: CategoryDto = {
+        id: `cat-${Date.now()}`,
+        name: name || "Sin nombre",
+        appliesTo: String(args.appliesTo || "quotation"),
+        updatedAt: Date.now(),
+      };
+      categories.push(cat);
+      return cat as T;
+    }
+    case "delete_quotation_category": {
+      const id = String(args.id || "");
+      const idx = categories.findIndex((c) => c.id === id);
+      if (idx >= 0) categories.splice(idx, 1);
+      for (const q of quotations) {
+        if (q.categoryId === id) {
+          q.categoryId = null;
+          q.categoryName = null;
+        }
+      }
+      return undefined as T;
+    }
     case "list_sales":
       return sales as T;
     case "get_sale":
@@ -1096,6 +1326,88 @@ export const mockTransport: IpcTransport = async <T>(
       }
       return mockTasks[0] as T;
     }
+    case "list_document_files":
+      return filterMockDocFiles(args.filter as FileFilterInput | null) as T;
+    case "files_summary": {
+      const all = filterMockDocFiles();
+      const docs = new Set(all.map((f) => `${f.moduleCode}:${f.documentId}`));
+      const summary: FilesSummaryDto = {
+        totalFiles: all.length,
+        totalBytes: all.reduce((s, f) => s + f.sizeBytes, 0),
+        syncedCount: all.filter((f) => f.transferStatus === "synced").length,
+        pendingUploadCount: all.filter((f) => f.transferStatus === "pending_upload").length,
+        cloudOnlyCount: all.filter((f) => f.transferStatus === "pending_download").length,
+        linkedDocumentsCount: docs.size,
+      };
+      return summary as T;
+    }
+    case "save_document_file": {
+      const inp = args.input as SaveDocumentFileInput;
+      const folder = (inp.relativeFolder ?? "")
+        .replace(/\\/g, "/")
+        .replace(/^\/+|\/+$/g, "");
+      const id = `df-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+      const mime = inp.mimeType || "application/octet-stream";
+      const approxBytes = Math.floor((inp.bytesBase64.length * 3) / 4);
+      const entry: DocumentFileDto = enrichMockDocFile({
+        id,
+        moduleCode: inp.moduleCode,
+        documentId: inp.documentId,
+        documentTitle: "Cotización",
+        relativeFolder: folder,
+        fileName: inp.fileName,
+        mimeType: mime,
+        sizeBytes: approxBytes,
+        sha256Hash: `mock-${id}`,
+        localRelPath: `${inp.moduleCode}/${inp.documentId}/${folder ? folder + "/" : ""}${inp.fileName}`,
+        localExists: true,
+        cloudKeyHint: "",
+        transferStatus: "pending_upload",
+        notes: inp.notes ?? null,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      });
+      mockDocFiles.unshift(entry);
+      mockDocFilePayloads.set(id, `data:${mime};base64,${inp.bytesBase64}`);
+      return entry as T;
+    }
+    case "delete_document_file": {
+      const idx = mockDocFiles.findIndex((f) => f.id === args.fileId);
+      if (idx >= 0) mockDocFiles.splice(idx, 1);
+      mockDocFilePayloads.delete(String(args.fileId || ""));
+      return undefined as T;
+    }
+    case "upload_document_file": {
+      const idx = mockDocFiles.findIndex((f) => f.id === args.fileId);
+      if (idx >= 0) {
+        mockDocFiles[idx] = {
+          ...mockDocFiles[idx],
+          transferStatus: "synced",
+          updatedAt: Date.now(),
+        };
+        return enrichMockDocFile(mockDocFiles[idx]) as T;
+      }
+      throw new Error("Archivo no encontrado");
+    }
+    case "download_document_file": {
+      const idx = mockDocFiles.findIndex((f) => f.id === args.fileId);
+      if (idx >= 0) {
+        mockDocFiles[idx] = {
+          ...mockDocFiles[idx],
+          localExists: true,
+          transferStatus: "synced",
+          updatedAt: Date.now(),
+        };
+        return enrichMockDocFile(mockDocFiles[idx]) as T;
+      }
+      throw new Error("Archivo no encontrado");
+    }
+    case "open_document_file":
+      return undefined as T;
+    case "open_document_folder":
+      return `project_files/${args.moduleCode}/${args.documentId}` as T;
+    case "read_document_file_data_url":
+      return (mockDocFilePayloads.get(String(args.fileId || "")) ?? null) as T;
     default:
       throw new Error(`Unknown mock command: ${cmd}`);
   }

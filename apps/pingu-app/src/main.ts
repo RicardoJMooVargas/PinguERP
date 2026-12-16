@@ -7,6 +7,7 @@ import { module as modCatalog } from "@pingu/mod-catalog";
 import { module as modContacts } from "@pingu/mod-contacts";
 import { module as modSettings } from "@pingu/mod-settings";
 import { module as modTasks } from "@pingu/mod-tasks";
+import { module as modFiles } from "@pingu/mod-files";
 import { initTheme } from "@pingu/design-system";
 import "./styles/main.css";
 import App from "./App.vue";
@@ -16,6 +17,7 @@ const sidebarModules: ErpUiModule[] = [
   modTasks,
   modQuotations,
   modSales,
+  modFiles,
   modCatalog,
   modContacts,
 ];

@@ -2432,6 +2432,7 @@ dependencies = [
  "pingu-catalog",
  "pingu-contacts",
  "pingu-database",
+ "pingu-files",
  "pingu-foundation",
  "pingu-quotations",
  "pingu-sales",
@@ -2475,6 +2476,20 @@ name = "pingu-database"
 version = "0.1.0"
 dependencies = [
  "pingu-foundation",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "pingu-files"
+version = "0.1.0"
+dependencies = [
+ "pingu-contacts",
+ "pingu-database",
+ "pingu-foundation",
+ "pingu-quotations",
  "rusqlite",
  "serde",
  "serde_json",
@@ -2548,6 +2563,7 @@ dependencies = [
  "pingu-catalog",
  "pingu-contacts",
  "pingu-database",
+ "pingu-files",
  "pingu-foundation",
  "pingu-quotations",
  "pingu-sales",

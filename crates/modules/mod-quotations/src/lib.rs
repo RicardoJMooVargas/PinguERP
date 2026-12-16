@@ -6,7 +6,7 @@ use pingu_database::{meta_values, next_folio, record_outbox, soft_delete, Ctx, D
 use pingu_foundation::{
     new_id, round_div, DocRef, RoundingMode, RoundingTarget, SCALE,
 };
-use rusqlite::{params, Connection, Transaction};
+use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -25,6 +25,17 @@ pub enum QuotationError {
     NotFound(String),
     #[error("Only production quotations can be published as products")]
     InvalidPublishType,
+    #[error("Invalid input: {0}")]
+    InvalidInput(String),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CategoryDto {
+    pub id: String,
+    pub name: String,
+    pub applies_to: String,
+    pub updated_at: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -37,6 +48,8 @@ pub struct QuotationSummaryDto {
     pub title: String,
     pub contact_id: Option<String>,
     pub contact_name: Option<String>,
+    pub category_id: Option<String>,
+    pub category_name: Option<String>,
     pub is_template: bool,
     pub status: String,
     pub batch_qty_scaled: i64,
@@ -149,6 +162,8 @@ pub struct QuotationDoc {
     pub description: Option<String>,
     pub contact_id: Option<String>,
     pub contact_name: Option<String>,
+    pub category_id: Option<String>,
+    pub category_name: Option<String>,
     pub is_template: bool,
     pub status: String,
     pub batch_qty_scaled: i64,
@@ -281,6 +296,8 @@ pub struct QuotationDraft {
     pub title: String,
     pub description: Option<String>,
     pub contact_id: Option<String>,
+    #[serde(default)]
+    pub category_id: Option<String>,
     pub is_template: bool,
     pub status: String,
     pub batch_qty_scaled: i64,
@@ -381,19 +398,125 @@ pub fn calc_preview(draft: &QuotationDraft) -> CalcResult {
     calculate(&input)
 }
 
+pub fn list_categories(conn: &Connection, ctx: &Ctx) -> Result<Vec<CategoryDto>, QuotationError> {
+    let mut stmt = conn.prepare(
+        "SELECT id, name, applies_to, updated_at
+         FROM categories
+         WHERE workspace_id = ?1 AND deleted_at IS NULL
+         ORDER BY LOWER(name) ASC",
+    )?;
+    let rows = stmt
+        .query_map(params![ctx.workspace_id], |r| {
+            Ok(CategoryDto {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                applies_to: r.get(2)?,
+                updated_at: r.get(3)?,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(rows)
+}
+
+pub fn create_category(
+    tx: &Transaction<'_>,
+    ctx: &Ctx,
+    name: &str,
+    applies_to: Option<&str>,
+) -> Result<CategoryDto, QuotationError> {
+    let clean = name.trim();
+    if clean.is_empty() {
+        return Err(QuotationError::InvalidInput(
+            "El nombre de la categoría no puede estar vacío.".into(),
+        ));
+    }
+    if let Some(existing) = tx
+        .query_row(
+            "SELECT id, name, applies_to, updated_at
+             FROM categories
+             WHERE workspace_id = ?1 AND LOWER(name) = LOWER(?2) AND deleted_at IS NULL
+             LIMIT 1",
+            params![ctx.workspace_id, clean],
+            |r| {
+                Ok(CategoryDto {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    applies_to: r.get(2)?,
+                    updated_at: r.get(3)?,
+                })
+            },
+        )
+        .optional()?
+    {
+        return Ok(existing);
+    }
+
+    let eff_applies = match applies_to.unwrap_or("all") {
+        v @ ("all" | "product" | "material" | "supply" | "service" | "production") => v,
+        _ => "all",
+    };
+    let id = new_id();
+    let meta = meta_values(ctx);
+    tx.execute(
+        "INSERT INTO categories (
+            id, workspace_id, parent_id, name, applies_to,
+            created_at, updated_at, hlc_timestamp, version, device_id, sync_status
+        ) VALUES (?1, ?2, NULL, ?3, ?4, ?5, ?5, ?6, 1, ?7, 'pending')",
+        params![
+            id,
+            ctx.workspace_id,
+            clean,
+            eff_applies,
+            meta.now,
+            meta.hlc,
+            meta.device_id
+        ],
+    )?;
+
+    let dto = CategoryDto {
+        id: id.clone(),
+        name: clean.to_string(),
+        applies_to: eff_applies.to_string(),
+        updated_at: meta.now,
+    };
+    record_outbox(tx, ctx, "categories", &id, "INSERT", &dto, 1)?;
+    Ok(dto)
+}
+
+pub fn delete_category(tx: &Transaction<'_>, ctx: &Ctx, id: &str) -> Result<(), QuotationError> {
+    let meta = meta_values(ctx);
+    tx.execute(
+        "UPDATE quotations
+         SET category_id = NULL, updated_at = ?1, hlc_timestamp = ?2, device_id = ?3,
+             version = version + 1, sync_status = 'pending'
+         WHERE workspace_id = ?4 AND category_id = ?5 AND deleted_at IS NULL",
+        params![meta.now, meta.hlc, meta.device_id, ctx.workspace_id, id],
+    )?;
+    tx.execute(
+        "UPDATE catalog_items
+         SET category_id = NULL
+         WHERE workspace_id = ?1 AND category_id = ?2 AND deleted_at IS NULL",
+        params![ctx.workspace_id, id],
+    )?;
+    soft_delete(tx, ctx, "categories", id)?;
+    Ok(())
+}
+
 pub fn list(
     conn: &Connection,
     ctx: &Ctx,
     qtype: Option<&str>,
 ) -> Result<Vec<QuotationSummaryDto>, QuotationError> {
     let base = "SELECT q.id, q.folio, q.quotation_type, q.icon, q.title,
-                       q.contact_id, c.display_name, q.is_template, q.status,
+                       q.contact_id, c.display_name, q.category_id, cat.name,
+                       q.is_template, q.status,
                        q.batch_qty_scaled, q.batch_unit_label,
                        q.subtotal_without_tax_scaled, q.tax_total_scaled,
                        q.total_with_tax_scaled, q.unit_price_with_tax_scaled,
                        q.profit_amount_scaled, q.updated_at
                 FROM quotations q
                 LEFT JOIN contacts c ON c.id = q.contact_id AND c.deleted_at IS NULL
+                LEFT JOIN categories cat ON cat.id = q.category_id AND cat.deleted_at IS NULL
                 WHERE q.workspace_id = ?1 AND q.deleted_at IS NULL";
     let map_row = |r: &rusqlite::Row<'_>| -> rusqlite::Result<QuotationSummaryDto> {
         let qt: String = r.get(2)?;
@@ -406,16 +529,18 @@ pub fn list(
             title: r.get(4)?,
             contact_id: r.get(5)?,
             contact_name: r.get(6)?,
-            is_template: r.get::<_, i64>(7)? != 0,
-            status: r.get(8)?,
-            batch_qty_scaled: r.get(9)?,
-            batch_unit_label: r.get(10)?,
-            subtotal_without_tax_scaled: r.get(11)?,
-            tax_total_scaled: r.get(12)?,
-            total_with_tax_scaled: r.get(13)?,
-            unit_price_with_tax_scaled: r.get(14)?,
-            profit_amount_scaled: r.get(15)?,
-            updated_at: r.get(16)?,
+            category_id: r.get(7)?,
+            category_name: r.get(8)?,
+            is_template: r.get::<_, i64>(9)? != 0,
+            status: r.get(10)?,
+            batch_qty_scaled: r.get(11)?,
+            batch_unit_label: r.get(12)?,
+            subtotal_without_tax_scaled: r.get(13)?,
+            tax_total_scaled: r.get(14)?,
+            total_with_tax_scaled: r.get(15)?,
+            unit_price_with_tax_scaled: r.get(16)?,
+            profit_amount_scaled: r.get(17)?,
+            updated_at: r.get(18)?,
         })
     };
 
@@ -448,9 +573,11 @@ pub fn get(conn: &Connection, ctx: &Ctx, id: &str) -> Result<QuotationDoc, Quota
                     q.unit_cost_scaled, q.unit_price_without_tax_scaled, q.unit_price_with_tax_scaled,
                     q.published_catalog_item_id, ci.name,
                     q.valid_until, q.terms_and_notes, q.internal_notes,
-                    q.version, q.created_at, q.updated_at, q.image_path
+                    q.version, q.created_at, q.updated_at, q.image_path,
+                    q.category_id, cat.name
              FROM quotations q
              LEFT JOIN contacts c ON c.id = q.contact_id AND c.deleted_at IS NULL
+             LEFT JOIN categories cat ON cat.id = q.category_id AND cat.deleted_at IS NULL
              LEFT JOIN catalog_items ci ON ci.id = q.published_catalog_item_id AND ci.deleted_at IS NULL
              WHERE q.workspace_id = ?1 AND q.id = ?2 AND q.deleted_at IS NULL",
             params![ctx.workspace_id, id],
@@ -475,6 +602,8 @@ pub fn get(conn: &Connection, ctx: &Ctx, id: &str) -> Result<QuotationDoc, Quota
                     description: r.get(5)?,
                     contact_id: r.get(6)?,
                     contact_name: r.get(7)?,
+                    category_id: r.get(45)?,
+                    category_name: r.get(46)?,
                     is_template: r.get::<_, i64>(8)? != 0,
                     status: r.get(9)?,
                     batch_qty_scaled: r.get(10)?,
@@ -850,7 +979,8 @@ pub fn save(
              hlc_timestamp = ?39,
              device_id = ?40,
              version = version + 1,
-             sync_status = 'pending'
+             sync_status = 'pending',
+             category_id = ?43
          WHERE workspace_id = ?41 AND id = ?42 AND deleted_at IS NULL",
         params![
             draft.quotation_type,
@@ -895,6 +1025,7 @@ pub fn save(
             meta.device_id,
             ctx.workspace_id,
             draft.id,
+            draft.category_id,
         ],
     )?;
     if affected == 0 {
@@ -1343,13 +1474,13 @@ pub fn duplicate(
     tx.execute(
         "INSERT INTO quotations (
             id, workspace_id, folio, quotation_type, icon, title, description,
-            contact_id, is_template, status, batch_qty_scaled, batch_unit_label,
+            contact_id, category_id, is_template, status, batch_qty_scaled, batch_unit_label,
             profit_margin_bps, tax_rate_bps, rounding_mode, rounding_step_scaled, rounding_target,
             valid_until, terms_and_notes, internal_notes,
             created_by_user_id, created_at, updated_at, hlc_timestamp, version, device_id, sync_status
         ) VALUES (
             ?1, ?2, ?3, ?4, ?5, ?6, ?7,
-            ?8, ?9, 'draft', ?10, ?11,
+            ?8, ?24, ?9, 'draft', ?10, ?11,
             ?12, ?13, ?14, ?15, ?16,
             ?17, ?18, ?19,
             ?20, ?21, ?21, ?22, 1, ?23, 'pending'
@@ -1378,6 +1509,7 @@ pub fn duplicate(
             meta.now,
             meta.hlc,
             meta.device_id,
+            src.category_id,
         ],
     )?;
 
@@ -1388,6 +1520,7 @@ pub fn duplicate(
         title: new_title,
         description: src.description,
         contact_id: src.contact_id,
+        category_id: src.category_id,
         is_template: src.is_template,
         status: "draft".to_string(),
         batch_qty_scaled: src.batch_qty_scaled,

@@ -9,9 +9,9 @@ pub use devices::{
     RawSyncCredentials,
 };
 pub use engine::{
-    get_sync_status, join_cloud_workspace, join_cloud_workspace_with_input, list_open_conflicts,
-    list_s3_workspaces, resolve_conflict, sync_now, test_connection, test_connection_with_input,
-    SyncError,
+    download_document_file_now, get_sync_status, join_cloud_workspace,
+    join_cloud_workspace_with_input, list_open_conflicts, list_s3_workspaces, resolve_conflict,
+    sync_now, test_connection, test_connection_with_input, upload_document_file_now, SyncError,
 };
 pub use protocol::{
     DeviceInfoDto, JoinWorkspaceInput, PullResponse, PulledEventDto, PushAckItem, PushRequest,
@@ -21,6 +21,6 @@ pub use protocol::{
 };
 pub use s3::{normalize_s3_prefix, validate_s3_config, S3Client, S3Config};
 pub use snapshot::{
-    apply_remote_event, enqueue_full_workspace, extract_image_filename, read_canonical_record,
-    ApplyOutcome, SnapshotError,
+    apply_remote_event, enqueue_full_workspace, extract_document_file_ref, extract_image_filename,
+    read_canonical_record, ApplyOutcome, SnapshotError,
 };

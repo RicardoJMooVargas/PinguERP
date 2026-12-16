@@ -18,8 +18,11 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 rusqlite = { workspace = true }
 thiserror = { workspace = true }
+tokio = { workspace = true }
+reqwest = { workspace = true }
 pingu-foundation = { workspace = true }
 pingu-database = { workspace = true }
+pingu-sync = { workspace = true }
 pingu-settings = { workspace = true }
 pingu-contacts = { workspace = true }
 pingu-catalog = { workspace = true }

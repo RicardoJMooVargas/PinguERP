@@ -135,7 +135,45 @@ pnpm test
 
 ---
 
-## 6. Documentación adicional
+## 6. Sincronización en la Nube y Multi-Dispositivo (Opcional)
+
+Puedes sincronizar múltiples equipos nombrados (Windows, Linux, Android) manteniendo funcionamiento 100% offline-first eligiendo entre **Bucket S3 directo** o el servidor propio **`server/sync-gateway`**.
+
+### Opción A — Bucket S3 Compatible Directo (sin servidor propio)
+
+Compatible con Cloudflare R2, AWS S3, Backblaze B2, MinIO, Wasabi o Supabase Storage S3 (usando firma AWS Signature V4).
+
+1. Ve a **⚙️ Configuración → ☁️ Sincronización en la Nube y Dispositivos**.
+2. Selecciona **🪣 Bucket S3 (Directo)** y completa:
+   - **Endpoint del Bucket:** URL base S3 de tu proveedor (ej. `https://<account>.r2.cloudflarestorage.com` o `https://s3.us-east-1.amazonaws.com`).
+   - **Nombre del Bucket:** el nombre exacto de tu bucket (sí es requerido para aislar las rutas en el proveedor).
+   - **Carpeta de sincronización:** prefijo dedicado dentro del bucket (por defecto `pingu-sync`). Todo se guardará en `s3://<bucket>/<carpeta>/workspaces/<workspaceId>/`.
+   - **Región:** `auto` (R2/MinIO) o la región de tu bucket (ej. `us-east-1`).
+   - **Clave de acceso** (`Access Key ID`) y **Clave secreta** (`Secret Access Key`).
+3. En tu **equipo principal**, asigna un **Nombre del equipo** (ej. `PC Taller`), presiona **🔌 Probar conexión** y luego **📤 Subir espacio inicial**. Copia el **Workspace ID**.
+4. En tu **segundo dispositivo** (ej. `Laptop Oficina`), ponle su nombre, ingresa las mismas credenciales + **Nombre del Bucket** + **Carpeta de sincronización**, haz clic en **🔗 Unirse a otro espacio**, pega el **Workspace ID** y pulsa **Vincular y descargar**.
+
+### Opción B — Servidor Gateway propio (`server/sync-gateway`)
+
+El servidor ligero **`server/sync-gateway`** (Axum + SQLite WAL) coordina cambios e imágenes si prefieres un servidor dedicado:
+
+```powershell
+$env:PINGU_SYNC_TOKEN = "mi-token-secreto"
+cargo run -p pingu-sync-gateway
+```
+
+O con **Docker Compose**:
+
+```powershell
+cd server/sync-gateway
+docker compose up -d --build
+```
+
+Luego en **⚙️ Configuración → ☁️ Sincronización en la Nube y Dispositivos**, elige **🖥️ Servidor Gateway**, ingresa `http://<IP-o-dominio>:8787` + Token y vincula tus equipos con el **Workspace ID**.
+
+---
+
+## 7. Documentación adicional
 
 - [Documentación del Proyecto](docs/DOCUMENTACION_PROYECTO.md) — Arquitectura, estructura de carpetas, diagrama ER y guía de módulos.
 - [Arquitectura y Plan de Acción](docs/ARQUITECTURA_Y_PLAN_ACCION.md) — Diseño Local-First, entidad base `Document` y roadmap de sincronización.

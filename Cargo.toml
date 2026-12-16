@@ -4,11 +4,13 @@ members = [
     "apps/pingu-app/src-tauri",
     "crates/core-foundation",
     "crates/core-database",
+    "crates/core-sync",
     "crates/modules/mod-settings",
     "crates/modules/mod-contacts",
     "crates/modules/mod-catalog",
     "crates/modules/mod-quotations",
     "crates/modules/mod-sales",
+    "server/sync-gateway",
 ]
 
 [workspace.dependencies]
@@ -17,8 +19,13 @@ serde_json = "1"
 rusqlite = { version = "0.35", features = ["bundled"] }
 uuid = { version = "1", features = ["v7", "serde"] }
 thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+axum = "0.8"
+tower-http = { version = "0.6", features = ["cors"] }
 pingu-foundation = { path = "crates/core-foundation" }
 pingu-database = { path = "crates/core-database" }
+pingu-sync = { path = "crates/core-sync" }
 pingu-settings = { path = "crates/modules/mod-settings" }
 pingu-contacts = { path = "crates/modules/mod-contacts" }
 pingu-catalog = { path = "crates/modules/mod-catalog" }

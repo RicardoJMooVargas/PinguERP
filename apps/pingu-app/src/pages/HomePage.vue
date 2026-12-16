@@ -13,6 +13,7 @@ const router = useRouter();
 const { setPageMeta } = usePageShell();
 
 const businessName = ref("Mi Negocio");
+const syncModeLabel = ref("Espacio 100% Local");
 const recentDocs = ref<DocRef[]>([]);
 
 const greeting = computed(() => {
@@ -42,15 +43,17 @@ onMounted(async () => {
   });
   const boot = await api.app.bootstrap();
   businessName.value = boot.settings.businessDisplayName || boot.settings.name;
+  syncModeLabel.value =
+    boot.settings.syncMode === "hybrid_cloud" ? "Espacio en la Nube" : "Espacio 100% Local";
   recentDocs.value = boot.recentDocs;
 });
 </script>
 
 <template>
-  <div class="max-w-[920px] mx-auto px-8 py-12">
-    <div class="mb-9">
-      <div class="text-xs font-medium text-pc-muted mb-1">{{ businessName }} · Espacio 100% Local</div>
-      <h1 class="text-3xl font-bold tracking-tight text-pc-text">
+  <div class="max-w-[920px] mx-auto px-4 sm:px-8 py-6 sm:py-12">
+    <div class="mb-7 sm:mb-9">
+      <div class="text-xs font-medium text-pc-muted mb-1">{{ businessName }} · {{ syncModeLabel }}</div>
+      <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-pc-text">
         {{ greeting }} 🐧
       </h1>
       <p class="text-sm text-pc-muted mt-1">
@@ -59,19 +62,19 @@ onMounted(async () => {
     </div>
 
     <!-- Acciones rápidas -->
-    <section class="mb-10">
+    <section class="mb-8 sm:mb-10">
       <h2 class="text-xs font-semibold uppercase tracking-wider text-pc-faint mb-3">
         Crear documento
       </h2>
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+      <div class="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3">
         <button
           type="button"
           @click="quickQuotation('production')"
-          class="text-left p-4 rounded-[8px] border border-pc-border bg-pc-sidebar/60 hover:bg-pc-hover transition-colors cursor-pointer"
+          class="text-left p-3 sm:p-4 rounded-[8px] border border-pc-border bg-pc-sidebar/60 hover:bg-pc-hover transition-colors cursor-pointer"
         >
-          <div class="text-2xl mb-2">🏭</div>
-          <div class="text-sm font-semibold text-pc-text">Cotización de Producción</div>
-          <div class="text-xs text-pc-muted mt-0.5">
+          <div class="text-xl sm:text-2xl mb-1.5 sm:mb-2">🏭</div>
+          <div class="text-xs sm:text-sm font-semibold text-pc-text">Cotización de Producción</div>
+          <div class="text-[11px] sm:text-xs text-pc-muted mt-0.5 line-clamp-2 sm:line-clamp-none">
             Materiales (g/kg), máquinas, electricidad, mano de obra y % beneficio
           </div>
         </button>
@@ -79,11 +82,11 @@ onMounted(async () => {
         <button
           type="button"
           @click="quickQuotation('product_sale')"
-          class="text-left p-4 rounded-[8px] border border-pc-border bg-pc-sidebar/60 hover:bg-pc-hover transition-colors cursor-pointer"
+          class="text-left p-3 sm:p-4 rounded-[8px] border border-pc-border bg-pc-sidebar/60 hover:bg-pc-hover transition-colors cursor-pointer"
         >
-          <div class="text-2xl mb-2">🛒</div>
-          <div class="text-sm font-semibold text-pc-text">Cotización de Productos</div>
-          <div class="text-xs text-pc-muted mt-0.5">
+          <div class="text-xl sm:text-2xl mb-1.5 sm:mb-2">🛒</div>
+          <div class="text-xs sm:text-sm font-semibold text-pc-text">Cotización de Productos</div>
+          <div class="text-[11px] sm:text-xs text-pc-muted mt-0.5 line-clamp-2 sm:line-clamp-none">
             Venta directa de productos terminados con desglose s/IVA y c/IVA
           </div>
         </button>
@@ -91,11 +94,11 @@ onMounted(async () => {
         <button
           type="button"
           @click="quickQuotation('service')"
-          class="text-left p-4 rounded-[8px] border border-pc-border bg-pc-sidebar/60 hover:bg-pc-hover transition-colors cursor-pointer"
+          class="text-left p-3 sm:p-4 rounded-[8px] border border-pc-border bg-pc-sidebar/60 hover:bg-pc-hover transition-colors cursor-pointer"
         >
-          <div class="text-2xl mb-2">🛠️</div>
-          <div class="text-sm font-semibold text-pc-text">Cotización de Servicio</div>
-          <div class="text-xs text-pc-muted mt-0.5">
+          <div class="text-xl sm:text-2xl mb-1.5 sm:mb-2">🛠️</div>
+          <div class="text-xs sm:text-sm font-semibold text-pc-text">Cotización de Servicio</div>
+          <div class="text-[11px] sm:text-xs text-pc-muted mt-0.5 line-clamp-2 sm:line-clamp-none">
             Reparaciones, diseño o comisiones con actividades y refacciones
           </div>
         </button>
@@ -103,11 +106,11 @@ onMounted(async () => {
         <button
           type="button"
           @click="router.push('/ventas')"
-          class="text-left p-4 rounded-[8px] border border-pc-border bg-pc-bg hover:bg-pc-hover transition-colors cursor-pointer"
+          class="text-left p-3 sm:p-4 rounded-[8px] border border-pc-border bg-pc-bg hover:bg-pc-hover transition-colors cursor-pointer"
         >
-          <div class="text-2xl mb-2">🧾</div>
-          <div class="text-sm font-semibold text-pc-text">Ventas y Notas</div>
-          <div class="text-xs text-pc-muted mt-0.5">
+          <div class="text-xl sm:text-2xl mb-1.5 sm:mb-2">🧾</div>
+          <div class="text-xs sm:text-sm font-semibold text-pc-text">Ventas y Notas</div>
+          <div class="text-[11px] sm:text-xs text-pc-muted mt-0.5 line-clamp-2 sm:line-clamp-none">
             Notas de venta, abonos y ganancias reales del mes
           </div>
         </button>
@@ -115,11 +118,11 @@ onMounted(async () => {
         <button
           type="button"
           @click="quickContact"
-          class="text-left p-4 rounded-[8px] border border-pc-border bg-pc-bg hover:bg-pc-hover transition-colors cursor-pointer"
+          class="text-left p-3 sm:p-4 rounded-[8px] border border-pc-border bg-pc-bg hover:bg-pc-hover transition-colors cursor-pointer"
         >
-          <div class="text-2xl mb-2">👤</div>
-          <div class="text-sm font-semibold text-pc-text">Nuevo Contacto</div>
-          <div class="text-xs text-pc-muted mt-0.5">
+          <div class="text-xl sm:text-2xl mb-1.5 sm:mb-2">👤</div>
+          <div class="text-xs sm:text-sm font-semibold text-pc-text">Nuevo Contacto</div>
+          <div class="text-[11px] sm:text-xs text-pc-muted mt-0.5 line-clamp-2 sm:line-clamp-none">
             Registrar un cliente o proveedor
           </div>
         </button>
@@ -127,11 +130,11 @@ onMounted(async () => {
         <button
           type="button"
           @click="router.push('/catalogo')"
-          class="text-left p-4 rounded-[8px] border border-pc-border bg-pc-bg hover:bg-pc-hover transition-colors cursor-pointer"
+          class="text-left p-3 sm:p-4 rounded-[8px] border border-pc-border bg-pc-bg hover:bg-pc-hover transition-colors cursor-pointer"
         >
-          <div class="text-2xl mb-2">📦</div>
-          <div class="text-sm font-semibold text-pc-text">Explorar Catálogo</div>
-          <div class="text-xs text-pc-muted mt-0.5">
+          <div class="text-xl sm:text-2xl mb-1.5 sm:mb-2">📦</div>
+          <div class="text-xs sm:text-sm font-semibold text-pc-text">Explorar Catálogo</div>
+          <div class="text-[11px] sm:text-xs text-pc-muted mt-0.5 line-clamp-2 sm:line-clamp-none">
             Materiales, máquinas, productos y tarifas base
           </div>
         </button>

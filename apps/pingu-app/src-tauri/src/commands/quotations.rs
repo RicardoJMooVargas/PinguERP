@@ -10,9 +10,10 @@ pub fn list_quotations(
     quotation_type: Option<String>,
 ) -> AppResult<Vec<QuotationSummaryDto>> {
     let conn = state.lock_conn();
+    let ctx = state.ctx_snapshot();
     Ok(pingu_quotations::list(
         &conn,
-        &state.ctx,
+        &ctx,
         quotation_type.as_deref(),
     )?)
 }
@@ -20,7 +21,8 @@ pub fn list_quotations(
 #[tauri::command]
 pub fn get_quotation(state: State<'_, AppState>, id: String) -> AppResult<QuotationDoc> {
     let conn = state.lock_conn();
-    Ok(pingu_quotations::get(&conn, &state.ctx, &id)?)
+    let ctx = state.ctx_snapshot();
+    Ok(pingu_quotations::get(&conn, &ctx, &id)?)
 }
 
 #[tauri::command]
@@ -30,8 +32,9 @@ pub fn create_quotation(
     contact_id: Option<String>,
 ) -> AppResult<QuotationDoc> {
     let mut conn = state.lock_conn();
+    let ctx = state.ctx_snapshot();
     let tx = conn.transaction()?;
-    let doc = pingu_quotations::create(&tx, &state.ctx, &quotation_type, contact_id.as_deref())?;
+    let doc = pingu_quotations::create(&tx, &ctx, &quotation_type, contact_id.as_deref())?;
     tx.commit()?;
     Ok(doc)
 }
@@ -42,8 +45,9 @@ pub fn save_quotation(
     draft: QuotationDraft,
 ) -> AppResult<QuotationDoc> {
     let mut conn = state.lock_conn();
+    let ctx = state.ctx_snapshot();
     let tx = conn.transaction()?;
-    let doc = pingu_quotations::save(&tx, &state.ctx, draft)?;
+    let doc = pingu_quotations::save(&tx, &ctx, draft)?;
     tx.commit()?;
     Ok(doc)
 }
@@ -56,8 +60,9 @@ pub fn calc_quotation(draft: QuotationDraft) -> CalcResult {
 #[tauri::command]
 pub fn duplicate_quotation(state: State<'_, AppState>, id: String) -> AppResult<QuotationDoc> {
     let mut conn = state.lock_conn();
+    let ctx = state.ctx_snapshot();
     let tx = conn.transaction()?;
-    let doc = pingu_quotations::duplicate(&tx, &state.ctx, &id)?;
+    let doc = pingu_quotations::duplicate(&tx, &ctx, &id)?;
     tx.commit()?;
     Ok(doc)
 }
@@ -65,8 +70,9 @@ pub fn duplicate_quotation(state: State<'_, AppState>, id: String) -> AppResult<
 #[tauri::command]
 pub fn delete_quotation(state: State<'_, AppState>, id: String) -> AppResult<()> {
     let mut conn = state.lock_conn();
+    let ctx = state.ctx_snapshot();
     let tx = conn.transaction()?;
-    pingu_quotations::delete(&tx, &state.ctx, &id)?;
+    pingu_quotations::delete(&tx, &ctx, &id)?;
     tx.commit()?;
     Ok(())
 }
@@ -77,8 +83,9 @@ pub fn publish_quotation_as_product(
     id: String,
 ) -> AppResult<QuotationDoc> {
     let mut conn = state.lock_conn();
+    let ctx = state.ctx_snapshot();
     let tx = conn.transaction()?;
-    let doc = pingu_quotations::publish_as_product(&tx, &state.ctx, &id)?;
+    let doc = pingu_quotations::publish_as_product(&tx, &ctx, &id)?;
     tx.commit()?;
     Ok(doc)
 }

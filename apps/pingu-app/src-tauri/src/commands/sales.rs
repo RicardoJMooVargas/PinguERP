@@ -10,13 +10,15 @@ pub fn list_sales(
     status: Option<String>,
 ) -> AppResult<Vec<SaleSummaryDto>> {
     let conn = state.lock_conn();
-    Ok(pingu_sales::list(&conn, &state.ctx, status.as_deref())?)
+    let ctx = state.ctx_snapshot();
+    Ok(pingu_sales::list(&conn, &ctx, status.as_deref())?)
 }
 
 #[tauri::command]
 pub fn get_sale(state: State<'_, AppState>, id: String) -> AppResult<SaleDoc> {
     let conn = state.lock_conn();
-    Ok(pingu_sales::get(&conn, &state.ctx, &id)?)
+    let ctx = state.ctx_snapshot();
+    Ok(pingu_sales::get(&conn, &ctx, &id)?)
 }
 
 #[tauri::command]
@@ -27,10 +29,11 @@ pub fn create_sale_from_quotation(
     contact_id: Option<String>,
 ) -> AppResult<SaleDoc> {
     let mut conn = state.lock_conn();
+    let ctx = state.ctx_snapshot();
     let tx = conn.transaction()?;
     let doc = pingu_sales::create_from_quotation(
         &tx,
-        &state.ctx,
+        &ctx,
         &quotation_id,
         qty_scaled,
         contact_id.as_deref(),
@@ -47,10 +50,11 @@ pub fn add_sale_item_from_quotation(
     qty_scaled: i64,
 ) -> AppResult<SaleDoc> {
     let mut conn = state.lock_conn();
+    let ctx = state.ctx_snapshot();
     let tx = conn.transaction()?;
     let doc = pingu_sales::add_item_from_quotation(
         &tx,
-        &state.ctx,
+        &ctx,
         &sale_id,
         &quotation_id,
         qty_scaled,
@@ -69,10 +73,11 @@ pub fn add_sale_payment(
     notes: Option<String>,
 ) -> AppResult<SaleDoc> {
     let mut conn = state.lock_conn();
+    let ctx = state.ctx_snapshot();
     let tx = conn.transaction()?;
     let doc = pingu_sales::add_payment(
         &tx,
-        &state.ctx,
+        &ctx,
         &sale_id,
         amount_scaled,
         &payment_method,
@@ -90,8 +95,9 @@ pub fn update_sale_meta(
     upd: SaleMetaUpdate,
 ) -> AppResult<SaleDoc> {
     let mut conn = state.lock_conn();
+    let ctx = state.ctx_snapshot();
     let tx = conn.transaction()?;
-    let doc = pingu_sales::update_meta(&tx, &state.ctx, &sale_id, upd)?;
+    let doc = pingu_sales::update_meta(&tx, &ctx, &sale_id, upd)?;
     tx.commit()?;
     Ok(doc)
 }
@@ -99,8 +105,9 @@ pub fn update_sale_meta(
 #[tauri::command]
 pub fn delete_sale(state: State<'_, AppState>, sale_id: String) -> AppResult<()> {
     let mut conn = state.lock_conn();
+    let ctx = state.ctx_snapshot();
     let tx = conn.transaction()?;
-    pingu_sales::delete(&tx, &state.ctx, &sale_id)?;
+    pingu_sales::delete(&tx, &ctx, &sale_id)?;
     tx.commit()?;
     Ok(())
 }
@@ -112,5 +119,6 @@ pub fn sales_summary(
     to_ms: i64,
 ) -> AppResult<SalesKpiSummaryDto> {
     let conn = state.lock_conn();
-    Ok(pingu_sales::summary(&conn, &state.ctx, from_ms, to_ms)?)
+    let ctx = state.ctx_snapshot();
+    Ok(pingu_sales::summary(&conn, &ctx, from_ms, to_ms)?)
 }

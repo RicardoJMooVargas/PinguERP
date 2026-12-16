@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from "vue";
-import { useRouter } from "vue-router";
+import { RouterLink, useRoute, useRouter } from "vue-router";
 import {
   api,
   docRefToPath,
   type DocRef,
   type ErpUiModule,
+  type SyncStatusDto,
   type TrashItemDto,
 } from "@pingu/core-contracts";
 import {
@@ -16,20 +17,25 @@ import {
   TrashDialog,
   useContextMenu,
   usePageShell,
+  useViewport,
 } from "@pingu/design-system";
 
 const props = defineProps<{
   modules: ErpUiModule[];
 }>();
 
+const route = useRoute();
 const router = useRouter();
 const { state, refreshSidebar } = usePageShell();
 const { state: ctxMenu, closeContextMenu } = useContextMenu();
+const { isMobile } = useViewport();
 
 const sidebarCollapsed = ref(false);
 const sidebarPeekOpen = ref(false);
+const mobileDrawerOpen = ref(false);
 let peekCloseTimer: ReturnType<typeof setTimeout> | null = null;
 const recentByModule = ref<Record<string, DocRef[]>>({});
+const syncStatus = ref<SyncStatusDto | null>(null);
 const menuOpen = ref(false);
 
 const quickFindOpen = ref(false);
@@ -37,12 +43,59 @@ const quickFindResults = ref<DocRef[]>([]);
 
 const trashOpen = ref(false);
 const trashItems = ref<TrashItemDto[]>([]);
+let unlistenSync: (() => void) | null = null;
+
+function openPeek() {
+  if (peekCloseTimer) {
+    clearTimeout(peekCloseTimer);
+    peekCloseTimer = null;
+  }
+  if (sidebarCollapsed.value) {
+    sidebarPeekOpen.value = true;
+  }
+}
+
+function scheduleClosePeek() {
+  if (peekCloseTimer) {
+    clearTimeout(peekCloseTimer);
+  }
+  peekCloseTimer = setTimeout(() => {
+    peekCloseTimer = null;
+    if (!ctxMenu.open) {
+      sidebarPeekOpen.value = false;
+    }
+  }, 200);
+}
+
+async function loadSyncStatus() {
+  try {
+    syncStatus.value = await api.sync.getStatus();
+  } catch {
+    // Keep existing status if transient error occurs
+  }
+}
 
 async function loadRecent() {
   const entries = await Promise.all(
     props.modules.map(async (m) => [m.id, await m.listRecent()] as const),
   );
   recentByModule.value = Object.fromEntries(entries);
+  await loadSyncStatus();
+}
+
+async function onSyncPillClick() {
+  const s = syncStatus.value;
+  if (s && s.syncMode === "hybrid_cloud" && s.openConflictsCount === 0 && !s.isSyncing) {
+    try {
+      const report = await api.sync.syncNow();
+      syncStatus.value = report.status;
+      await loadRecent();
+      return;
+    } catch {
+      await loadSyncStatus();
+    }
+  }
+  await router.push("/configuracion");
 }
 
 async function onSearch(q: string) {
@@ -72,28 +125,6 @@ function onGlobalKeydown(e: KeyboardEvent) {
   }
 }
 
-function openPeek() {
-  if (peekCloseTimer) {
-    clearTimeout(peekCloseTimer);
-    peekCloseTimer = null;
-  }
-  if (sidebarCollapsed.value) {
-    sidebarPeekOpen.value = true;
-  }
-}
-
-function scheduleClosePeek() {
-  if (peekCloseTimer) {
-    clearTimeout(peekCloseTimer);
-  }
-  peekCloseTimer = setTimeout(() => {
-    peekCloseTimer = null;
-    if (!ctxMenu.open) {
-      sidebarPeekOpen.value = false;
-    }
-  }, 200);
-}
-
 watch(sidebarCollapsed, (collapsed) => {
   if (!collapsed) {
     if (peekCloseTimer) {
@@ -113,25 +144,49 @@ watch(
   },
 );
 
+watch(
+  () => route.fullPath,
+  () => {
+    mobileDrawerOpen.value = false;
+  },
+);
+
+watch(isMobile, (mob) => {
+  if (!mob) {
+    mobileDrawerOpen.value = false;
+  }
+});
+
 watch(() => state.sidebarRefreshTick, loadRecent);
 
-onMounted(() => {
+onMounted(async () => {
   loadRecent();
   window.addEventListener("keydown", onGlobalKeydown);
+  if ("__TAURI_INTERNALS__" in window) {
+    try {
+      const { listen } = await import("@tauri-apps/api/event");
+      unlistenSync = await listen("pingu:sync-updated", () => {
+        loadRecent();
+      });
+    } catch {
+      // Ignore outside Tauri runtime
+    }
+  }
 });
 
 onUnmounted(() => {
   if (peekCloseTimer) {
     clearTimeout(peekCloseTimer);
   }
+  unlistenSync?.();
   window.removeEventListener("keydown", onGlobalKeydown);
 });
 </script>
 
 <template>
-  <div class="h-screen w-screen overflow-hidden flex bg-pc-bg text-pc-text print:h-auto print:overflow-visible print:block">
+  <div class="h-[100dvh] w-screen overflow-hidden flex bg-pc-bg text-pc-text print:h-auto print:overflow-visible print:block">
     <div
-      v-if="sidebarCollapsed"
+      v-if="!isMobile && sidebarCollapsed"
       class="pc-no-print fixed left-0 top-11 bottom-0 w-3.5 z-30"
       @mouseenter="openPeek"
       @mouseleave="scheduleClosePeek"
@@ -142,7 +197,10 @@ onUnmounted(() => {
       :recent-by-module="recentByModule"
       :collapsed="sidebarCollapsed"
       :peek-open="sidebarPeekOpen"
+      :mobile="isMobile"
+      :mobile-open="mobileDrawerOpen"
       @toggle-collapse="sidebarCollapsed = !sidebarCollapsed"
+      @close-mobile="mobileDrawerOpen = false"
       @open-quick-find="quickFindOpen = true"
       @open-trash="openTrash"
       @created="loadRecent"
@@ -155,10 +213,13 @@ onUnmounted(() => {
       <TopBar
         :breadcrumbs="state.breadcrumbs"
         :sidebar-collapsed="sidebarCollapsed"
+        :is-mobile="isMobile"
         :save-status="state.saveStatus"
-        @expand-sidebar="sidebarCollapsed = false"
+        :sync-status="syncStatus"
+        @expand-sidebar="isMobile ? (mobileDrawerOpen = true) : (sidebarCollapsed = false)"
         @peek-enter="openPeek"
         @peek-leave="scheduleClosePeek"
+        @sync-click="onSyncPillClick"
       >
         <template #actions>
           <div v-if="state.menuActions.length > 0" class="relative">
@@ -194,6 +255,53 @@ onUnmounted(() => {
       <main class="flex-1 overflow-y-auto bg-pc-bg">
         <router-view />
       </main>
+
+      <!-- Mobile Bottom Navigation Bar -->
+      <nav
+        v-if="isMobile"
+        class="pc-no-print shrink-0 h-14 border-t border-pc-border bg-pc-sidebar/95 backdrop-blur grid grid-cols-5 items-stretch select-none"
+      >
+        <RouterLink
+          to="/"
+          class="flex flex-col items-center justify-center gap-0.5 text-[11px] transition-colors"
+          :class="route.path === '/' ? 'text-pc-accent-strong font-semibold' : 'text-pc-muted'"
+        >
+          <span class="text-base leading-none">🏠</span>
+          <span>Inicio</span>
+        </RouterLink>
+        <RouterLink
+          to="/cotizaciones"
+          class="flex flex-col items-center justify-center gap-0.5 text-[11px] transition-colors"
+          :class="route.path.startsWith('/cotizaciones') ? 'text-pc-accent-strong font-semibold' : 'text-pc-muted'"
+        >
+          <span class="text-base leading-none">📄</span>
+          <span>Cotiz.</span>
+        </RouterLink>
+        <RouterLink
+          to="/ventas"
+          class="flex flex-col items-center justify-center gap-0.5 text-[11px] transition-colors"
+          :class="route.path.startsWith('/ventas') ? 'text-pc-accent-strong font-semibold' : 'text-pc-muted'"
+        >
+          <span class="text-base leading-none">🧾</span>
+          <span>Ventas</span>
+        </RouterLink>
+        <RouterLink
+          to="/catalogo"
+          class="flex flex-col items-center justify-center gap-0.5 text-[11px] transition-colors"
+          :class="route.path.startsWith('/catalogo') ? 'text-pc-accent-strong font-semibold' : 'text-pc-muted'"
+        >
+          <span class="text-base leading-none">📦</span>
+          <span>Catálogo</span>
+        </RouterLink>
+        <button
+          type="button"
+          @click="mobileDrawerOpen = true"
+          class="flex flex-col items-center justify-center gap-0.5 text-[11px] text-pc-muted hover:text-pc-text cursor-pointer"
+        >
+          <span class="text-base leading-none">☰</span>
+          <span>Menú</span>
+        </button>
+      </nav>
     </div>
 
     <QuickFindDialog

@@ -13,9 +13,10 @@ pub fn list_catalog_items(
     kind: Option<String>,
 ) -> AppResult<Vec<CatalogItemDto>> {
     let conn = state.lock_conn();
+    let ctx = state.ctx_snapshot();
     Ok(pingu_catalog::list_items(
         &conn,
-        &state.ctx,
+        &ctx,
         kind.as_deref(),
     )?)
 }
@@ -26,7 +27,8 @@ pub fn get_catalog_item(
     id: String,
 ) -> AppResult<CatalogItemDetailDto> {
     let conn = state.lock_conn();
-    Ok(pingu_catalog::get_item(&conn, &state.ctx, &id)?)
+    let ctx = state.ctx_snapshot();
+    Ok(pingu_catalog::get_item(&conn, &ctx, &id)?)
 }
 
 #[tauri::command]
@@ -35,8 +37,9 @@ pub fn create_catalog_item(
     input: CatalogItemInput,
 ) -> AppResult<CatalogItemDetailDto> {
     let mut conn = state.lock_conn();
+    let ctx = state.ctx_snapshot();
     let tx = conn.transaction()?;
-    let dto = pingu_catalog::create_item(&tx, &state.ctx, input)?;
+    let dto = pingu_catalog::create_item(&tx, &ctx, input)?;
     tx.commit()?;
     Ok(dto)
 }
@@ -48,8 +51,9 @@ pub fn update_catalog_item(
     input: CatalogItemInput,
 ) -> AppResult<CatalogItemDetailDto> {
     let mut conn = state.lock_conn();
+    let ctx = state.ctx_snapshot();
     let tx = conn.transaction()?;
-    let dto = pingu_catalog::update_item(&tx, &state.ctx, &id, input)?;
+    let dto = pingu_catalog::update_item(&tx, &ctx, &id, input)?;
     tx.commit()?;
     Ok(dto)
 }
@@ -57,8 +61,9 @@ pub fn update_catalog_item(
 #[tauri::command]
 pub fn delete_catalog_item(state: State<'_, AppState>, id: String) -> AppResult<()> {
     let mut conn = state.lock_conn();
+    let ctx = state.ctx_snapshot();
     let tx = conn.transaction()?;
-    pingu_catalog::delete_item(&tx, &state.ctx, &id)?;
+    pingu_catalog::delete_item(&tx, &ctx, &id)?;
     tx.commit()?;
     Ok(())
 }
@@ -70,9 +75,10 @@ pub fn catalog_unit_cost(
     usage_unit_id: String,
 ) -> AppResult<i64> {
     let conn = state.lock_conn();
+    let ctx = state.ctx_snapshot();
     Ok(pingu_catalog::unit_cost_for_usage(
         &conn,
-        &state.ctx,
+        &ctx,
         &item_id,
         &usage_unit_id,
     )?)
@@ -81,13 +87,15 @@ pub fn catalog_unit_cost(
 #[tauri::command]
 pub fn list_machines(state: State<'_, AppState>) -> AppResult<Vec<MachineDto>> {
     let conn = state.lock_conn();
-    Ok(pingu_catalog::list_machines(&conn, &state.ctx)?)
+    let ctx = state.ctx_snapshot();
+    Ok(pingu_catalog::list_machines(&conn, &ctx)?)
 }
 
 #[tauri::command]
 pub fn get_machine(state: State<'_, AppState>, id: String) -> AppResult<MachineDto> {
     let conn = state.lock_conn();
-    Ok(pingu_catalog::get_machine(&conn, &state.ctx, &id)?)
+    let ctx = state.ctx_snapshot();
+    Ok(pingu_catalog::get_machine(&conn, &ctx, &id)?)
 }
 
 #[tauri::command]
@@ -96,8 +104,9 @@ pub fn create_machine(
     input: MachineInput,
 ) -> AppResult<MachineDto> {
     let mut conn = state.lock_conn();
+    let ctx = state.ctx_snapshot();
     let tx = conn.transaction()?;
-    let dto = pingu_catalog::create_machine(&tx, &state.ctx, input)?;
+    let dto = pingu_catalog::create_machine(&tx, &ctx, input)?;
     tx.commit()?;
     Ok(dto)
 }
@@ -109,8 +118,9 @@ pub fn update_machine(
     input: MachineInput,
 ) -> AppResult<MachineDto> {
     let mut conn = state.lock_conn();
+    let ctx = state.ctx_snapshot();
     let tx = conn.transaction()?;
-    let dto = pingu_catalog::update_machine(&tx, &state.ctx, &id, input)?;
+    let dto = pingu_catalog::update_machine(&tx, &ctx, &id, input)?;
     tx.commit()?;
     Ok(dto)
 }
@@ -118,8 +128,9 @@ pub fn update_machine(
 #[tauri::command]
 pub fn delete_machine(state: State<'_, AppState>, id: String) -> AppResult<()> {
     let mut conn = state.lock_conn();
+    let ctx = state.ctx_snapshot();
     let tx = conn.transaction()?;
-    pingu_catalog::delete_machine(&tx, &state.ctx, &id)?;
+    pingu_catalog::delete_machine(&tx, &ctx, &id)?;
     tx.commit()?;
     Ok(())
 }
@@ -130,9 +141,10 @@ pub fn list_rates(
     kind: Option<String>,
 ) -> AppResult<Vec<LaborRateDto>> {
     let conn = state.lock_conn();
+    let ctx = state.ctx_snapshot();
     Ok(pingu_catalog::list_rates(
         &conn,
-        &state.ctx,
+        &ctx,
         kind.as_deref(),
     )?)
 }
@@ -140,7 +152,8 @@ pub fn list_rates(
 #[tauri::command]
 pub fn get_rate(state: State<'_, AppState>, id: String) -> AppResult<LaborRateDto> {
     let conn = state.lock_conn();
-    Ok(pingu_catalog::get_rate(&conn, &state.ctx, &id)?)
+    let ctx = state.ctx_snapshot();
+    Ok(pingu_catalog::get_rate(&conn, &ctx, &id)?)
 }
 
 #[tauri::command]
@@ -149,8 +162,9 @@ pub fn create_rate(
     input: LaborRateInput,
 ) -> AppResult<LaborRateDto> {
     let mut conn = state.lock_conn();
+    let ctx = state.ctx_snapshot();
     let tx = conn.transaction()?;
-    let dto = pingu_catalog::create_rate(&tx, &state.ctx, input)?;
+    let dto = pingu_catalog::create_rate(&tx, &ctx, input)?;
     tx.commit()?;
     Ok(dto)
 }
@@ -162,8 +176,9 @@ pub fn update_rate(
     input: LaborRateInput,
 ) -> AppResult<LaborRateDto> {
     let mut conn = state.lock_conn();
+    let ctx = state.ctx_snapshot();
     let tx = conn.transaction()?;
-    let dto = pingu_catalog::update_rate(&tx, &state.ctx, &id, input)?;
+    let dto = pingu_catalog::update_rate(&tx, &ctx, &id, input)?;
     tx.commit()?;
     Ok(dto)
 }
@@ -171,8 +186,9 @@ pub fn update_rate(
 #[tauri::command]
 pub fn delete_rate(state: State<'_, AppState>, id: String) -> AppResult<()> {
     let mut conn = state.lock_conn();
+    let ctx = state.ctx_snapshot();
     let tx = conn.transaction()?;
-    pingu_catalog::delete_rate(&tx, &state.ctx, &id)?;
+    pingu_catalog::delete_rate(&tx, &ctx, &id)?;
     tx.commit()?;
     Ok(())
 }

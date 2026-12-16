@@ -72,9 +72,23 @@ export interface UpdateSettingsInput {
 
 export interface AppBootstrapDto {
   dbPath: string;
+  onboardingCompleted: boolean;
   settings: WorkspaceSettingsDto;
   units: UnitDto[];
   recentDocs: DocRef[];
+}
+
+export interface CompleteOnboardingInput {
+  businessName?: string | null;
+  deviceName?: string | null;
+  startClean?: boolean;
+}
+
+export interface RemoteWorkspaceSummaryDto {
+  workspaceId: string;
+  name: string;
+  deviceCount: number;
+  updatedAt: number;
 }
 
 export type ContactType = "customer" | "supplier" | "both";
@@ -620,4 +634,104 @@ export interface SalesKpiSummaryDto {
   grossProfitScaled: number;
   receivablesScaled: number;
   count: number;
+}
+
+export interface DeviceInfoDto {
+  id: string;
+  workspaceId: string;
+  shortCode: string;
+  name: string;
+  platform: string;
+  isCurrent: boolean;
+  lastSeenAt: number;
+  createdAt: number;
+}
+
+export type SyncProvider = "s3" | "gateway";
+
+export interface SyncConfigDto {
+  workspaceId: string;
+  syncMode: "local_only" | "hybrid_cloud";
+  syncProvider: SyncProvider;
+  cloudEndpoint?: string | null;
+  hasToken: boolean;
+  s3Bucket?: string | null;
+  s3Region: string;
+  s3Prefix: string;
+  s3AccessKey?: string | null;
+  hasS3SecretKey: boolean;
+  autoSyncIntervalSecs: number;
+  currentDevice: DeviceInfoDto;
+  devices: DeviceInfoDto[];
+}
+
+export interface UpdateSyncConfigInput {
+  syncMode: "local_only" | "hybrid_cloud";
+  syncProvider?: SyncProvider;
+  cloudEndpoint?: string | null;
+  syncToken?: string | null;
+  keepExistingToken?: boolean;
+  s3Bucket?: string | null;
+  s3Region?: string | null;
+  s3Prefix?: string | null;
+  s3AccessKey?: string | null;
+  s3SecretKey?: string | null;
+  keepExistingS3Secret?: boolean;
+  autoSyncIntervalSecs?: number;
+}
+
+export interface TestSyncConnectionInput {
+  syncProvider?: SyncProvider;
+  cloudEndpoint?: string | null;
+  syncToken?: string | null;
+  s3Bucket?: string | null;
+  s3Region?: string | null;
+  s3Prefix?: string | null;
+  s3AccessKey?: string | null;
+  s3SecretKey?: string | null;
+}
+
+export interface JoinWorkspaceInput {
+  targetWorkspaceId: string;
+  syncProvider?: SyncProvider;
+  cloudEndpoint: string;
+  syncToken?: string | null;
+  s3Bucket?: string | null;
+  s3Region?: string | null;
+  s3Prefix?: string | null;
+  s3AccessKey?: string | null;
+  s3SecretKey?: string | null;
+  autoSyncIntervalSecs?: number;
+}
+
+export interface SyncStatusDto {
+  syncMode: "local_only" | "hybrid_cloud";
+  isSyncing: boolean;
+  pendingCount: number;
+  openConflictsCount: number;
+  lastSuccessfulSyncAt?: number | null;
+  lastError?: string | null;
+  currentDeviceName: string;
+  currentDeviceShortCode: string;
+}
+
+export interface SyncConflictDto {
+  id: string;
+  tableName: string;
+  recordId: string;
+  localPayloadJson: string;
+  remotePayloadJson: string;
+  localHlc: string;
+  remoteHlc: string;
+  conflictReason: string;
+  createdAt: number;
+}
+
+export interface SyncRunReport {
+  pushed: number;
+  pulled: number;
+  conflicts: number;
+  blobsUploaded: number;
+  blobsDownloaded: number;
+  status: SyncStatusDto;
 }

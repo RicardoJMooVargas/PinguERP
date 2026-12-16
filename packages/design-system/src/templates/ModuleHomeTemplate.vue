@@ -48,13 +48,13 @@ function onItemMenu(event: MouseEvent, item: ModuleHomeGroupItem) {
 </script>
 
 <template>
-  <div class="max-w-[980px] mx-auto px-8 py-10">
+  <div class="max-w-[980px] mx-auto px-4 sm:px-8 py-5 sm:py-10">
     <!-- Notion Page Header -->
-    <div class="mb-7">
-      <div class="text-[52px] leading-none mb-3 select-none">{{ icon }}</div>
-      <div class="flex flex-wrap items-end justify-between gap-4">
+    <div class="mb-6 sm:mb-7">
+      <div class="text-[38px] sm:text-[52px] leading-none mb-2.5 sm:mb-3 select-none">{{ icon }}</div>
+      <div class="flex flex-wrap items-end justify-between gap-3 sm:gap-4">
         <div>
-          <h1 class="text-3xl font-bold tracking-tight text-pc-text">{{ title }}</h1>
+          <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-pc-text">{{ title }}</h1>
           <p class="text-sm text-pc-muted mt-1">{{ description }}</p>
         </div>
 
@@ -127,11 +127,11 @@ function onItemMenu(event: MouseEvent, item: ModuleHomeGroupItem) {
                 type="button"
                 title="Opciones"
                 @click.prevent.stop="onItemMenu($event, item)"
-                class="opacity-0 group-hover:opacity-100 px-1 py-0.5 rounded text-xs text-pc-faint hover:text-pc-text hover:bg-pc-active/60 transition-opacity cursor-pointer"
+                class="opacity-75 sm:opacity-0 sm:group-hover:opacity-100 px-1.5 py-0.5 rounded text-xs text-pc-faint hover:text-pc-text hover:bg-pc-active/60 transition-opacity cursor-pointer"
               >
                 •••
               </button>
-              <span v-else class="opacity-0 group-hover:opacity-100 text-xs text-pc-faint transition-opacity">
+              <span v-else class="opacity-75 sm:opacity-0 sm:group-hover:opacity-100 text-xs text-pc-faint transition-opacity">
                 •••
               </span>
             </span>
@@ -148,7 +148,7 @@ function onItemMenu(event: MouseEvent, item: ModuleHomeGroupItem) {
     </div>
 
     <!-- Table View -->
-    <div v-else>
+    <div v-else class="overflow-x-auto">
       <slot name="table" />
     </div>
   </div>

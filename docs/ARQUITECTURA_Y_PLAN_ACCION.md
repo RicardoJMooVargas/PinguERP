@@ -318,10 +318,10 @@ Al acotar el alcance a los **2 módulos grandes + listas base**, el tiempo de ll
 - **Entregable:** **PinguCotization v1.0 100% Local-First** completamente operativo en Windows, Linux y Android.
 
 ### Fase 4 — Sincronización Opcional a la Nube y Empaquetado (Semana 12–15)
-- [ ] Implementar `crates/core-sync` (Tokio background worker: Push por lotes, Pull incremental por cursor, emisión de eventos a Pinia, Lazy Blob Sync para logos/fotos).
-- [ ] Implementar `server/sync-gateway` (**Axum + PostgreSQL** auto-hospedable en Docker Compose) con revalidación de permisos.
-- [ ] Pantalla en `mod-settings` para alternar entre `Modo 100% Local` y `Modo Nube`, ver cola de sincronización y resolver conflictos visualmente.
-- [ ] Pruebas offline multi-dispositivo (Windows/Linux + Android) y empaquetado final (Windows MSI/NSIS, Linux AppImage/`.deb`, Android APK/AAB).
+- [x] Implementar `crates/core-sync` (Tokio background worker: Push por lotes, Pull incremental por cursor, emisión de eventos a Vue, sincronización de imágenes adjuntas y dispositivos nombrados con código de folio único `D01`, `D02`, …).
+- [x] Implementar `server/sync-gateway` (**Axum + SQLite WAL**, auto-hospedable con `Dockerfile` y `docker-compose.yml` y autenticación Bearer).
+- [x] Pantalla en `mod-settings` para nombrar el dispositivo, alternar entre `Modo 100% Local` y `Modo Nube`, vincular otros dispositivos por `Workspace ID`, ver dispositivos conectados y resolver conflictos visualmente.
+- [x] Pruebas automatizadas multi-dispositivo (`server/sync-gateway/tests/multi_device_sync.rs`); empaquetado Linux `.deb`/AppImage y Android APK/AAB pendientes.
 - **Entregable:** **PinguCotization v1.1 Local-First + Cloud Sync** listo para producción.
 
 ---

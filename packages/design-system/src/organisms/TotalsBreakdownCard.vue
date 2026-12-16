@@ -44,7 +44,7 @@ const emit = defineEmits<{
 <template>
   <Callout icon="🧾" tone="blue">
     <div class="flex flex-col gap-3">
-      <div class="flex items-center justify-between">
+      <div class="flex flex-wrap items-center justify-between gap-1.5">
         <h3 class="text-sm font-semibold text-pc-text">Desglose para el cliente</h3>
         <span
           v-if="roundingAdjustmentScaled !== 0"

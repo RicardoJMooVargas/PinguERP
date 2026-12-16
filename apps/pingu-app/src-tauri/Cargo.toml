@@ -28,3 +28,4 @@ pingu-contacts = { workspace = true }
 pingu-catalog = { workspace = true }
 pingu-quotations = { workspace = true }
 pingu-sales = { workspace = true }
+pingu-tasks = { workspace = true }

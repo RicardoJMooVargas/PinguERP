@@ -24,6 +24,7 @@ const MODULE_BASE_PATH: Record<string, string> = {
   catalog: "/catalogo",
   contacts: "/contactos",
   settings: "/configuracion",
+  tasks: "/tareas",
 };
 
 export function canDuplicateDoc(doc: DocRef): boolean {
@@ -97,6 +98,9 @@ export function useDocumentActions(callbacks?: DocumentActionCallbacks) {
           await api.catalog.deleteItem(doc.id);
         }
         break;
+      case "tasks":
+        await api.tasks.delete(doc.id);
+        break;
     }
     await notifyChanged();
     if (route.path === currentPath) {
@@ -156,6 +160,16 @@ export function useDocumentActions(callbacks?: DocumentActionCallbacks) {
             await router.push(`/ventas/${sale.id}`);
           },
         },
+        {
+          id: "send-to-queue",
+          label: "Enviar a cola de producción",
+          icon: "📋",
+          onSelect: async () => {
+            await api.tasks.create({ quotationId: doc.id });
+            await notifyChanged();
+            await router.push("/tareas");
+          },
+        },
       ];
       if (doc.kind === "production") {
         entries.push({
@@ -169,6 +183,21 @@ export function useDocumentActions(callbacks?: DocumentActionCallbacks) {
         });
       }
       return entries;
+    }
+
+    if (doc.module === "sales") {
+      return [
+        {
+          id: "send-to-queue",
+          label: "Enviar a cola de producción",
+          icon: "📋",
+          onSelect: async () => {
+            await api.tasks.create({ saleId: doc.id });
+            await notifyChanged();
+            await router.push("/tareas");
+          },
+        },
+      ];
     }
 
     if (doc.module === "contacts") {

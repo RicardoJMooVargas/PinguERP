@@ -93,6 +93,7 @@ const SOFT_DELETE_TABLES: &[&str] = &[
     "quotation_external_services",
     "sales",
     "sale_items",
+    "production_tasks",
 ];
 
 pub fn soft_delete(

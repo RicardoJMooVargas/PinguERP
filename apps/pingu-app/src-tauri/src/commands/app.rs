@@ -160,6 +160,30 @@ fn query_recent_for_module(
                 out.push(r?);
             }
         }
+        "tasks" => {
+            let mut stmt = conn.prepare(
+                "SELECT id, production_status, icon, title, source_type, updated_at
+                 FROM production_tasks
+                 WHERE workspace_id = ?1 AND deleted_at IS NULL
+                   AND production_status NOT IN ('delivered', 'cancelled')
+                 ORDER BY updated_at DESC, id DESC LIMIT ?2",
+            )?;
+            let rows = stmt.query_map(params![workspace_id, limit], |r| {
+                let icon: Option<String> = r.get(2)?;
+                Ok(DocRef {
+                    module: "tasks".to_string(),
+                    kind: r.get(1)?,
+                    id: r.get(0)?,
+                    icon: icon.unwrap_or_else(|| "📋".to_string()),
+                    title: r.get(3)?,
+                    subtitle: r.get(4)?,
+                    updated_at: r.get(5)?,
+                })
+            })?;
+            for r in rows {
+                out.push(r?);
+            }
+        }
         _ => {}
     }
     Ok(out)
@@ -239,6 +263,7 @@ pub fn complete_onboarding(
 
         if inp.start_clean.unwrap_or(false) {
             let delete_order = [
+                "production_tasks",
                 "sync_outbox",
                 "sync_conflicts",
                 "sync_blobs",
@@ -440,6 +465,32 @@ pub fn quick_find(state: State<'_, AppState>, query: String) -> AppResult<Vec<Do
         }
     }
 
+    // Production Tasks
+    {
+        let mut stmt = conn.prepare(
+            "SELECT id, production_status, icon, title, source_type, updated_at
+             FROM production_tasks
+             WHERE workspace_id = ?1 AND deleted_at IS NULL
+               AND (title LIKE ?2 OR COALESCE(notes,'') LIKE ?2)
+             ORDER BY updated_at DESC LIMIT 8",
+        )?;
+        let rows = stmt.query_map(params![ctx.workspace_id, pattern], |r| {
+            let icon: Option<String> = r.get(2)?;
+            Ok(DocRef {
+                module: "tasks".to_string(),
+                kind: r.get(1)?,
+                id: r.get(0)?,
+                icon: icon.unwrap_or_else(|| "📋".to_string()),
+                title: r.get(3)?,
+                subtitle: r.get(4)?,
+                updated_at: r.get(5)?,
+            })
+        })?;
+        for r in rows {
+            results.push(r?);
+        }
+    }
+
     results.truncate(30);
     Ok(results)
 }
@@ -467,6 +518,9 @@ pub fn list_trash(state: State<'_, AppState>) -> AppResult<Vec<TrashItemDto>> {
          UNION ALL
          SELECT 'catalog' as m, 'rate' as k, id, COALESCE(icon, '🔧'), name, rate_kind, deleted_at
          FROM labor_and_process_rates WHERE workspace_id = ?1 AND deleted_at IS NOT NULL
+         UNION ALL
+         SELECT 'tasks' as m, production_status as k, id, COALESCE(icon, '📋'), title, source_type, deleted_at
+         FROM production_tasks WHERE workspace_id = ?1 AND deleted_at IS NOT NULL
          ORDER BY deleted_at DESC",
     )?;
     let rows = stmt.query_map(params![ctx.workspace_id], |r| {
@@ -500,6 +554,7 @@ pub fn restore_doc(
         ("catalog", Some("machine")) => "machines",
         ("catalog", Some("rate")) => "labor_and_process_rates",
         ("catalog", _) => "catalog_items",
+        ("tasks", _) => "production_tasks",
         _ => return Err(AppError::Message(format!("Unknown module: {module}"))),
     };
 

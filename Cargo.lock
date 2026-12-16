@@ -2437,8 +2437,8 @@ dependencies = [
  "pingu-sales",
  "pingu-settings",
  "pingu-sync",
- "reqwest 0.12.28",
  "pingu-tasks",
+ "reqwest 0.12.28",
  "rusqlite",
  "serde",
  "serde_json",
@@ -2523,6 +2523,55 @@ dependencies = [
  "pingu-foundation",
  "rusqlite",
  "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "pingu-sync"
+version = "0.1.0"
+dependencies = [
+ "pingu-database",
+ "pingu-foundation",
+ "reqwest 0.12.28",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
+name = "pingu-sync-gateway"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "pingu-catalog",
+ "pingu-contacts",
+ "pingu-database",
+ "pingu-foundation",
+ "pingu-quotations",
+ "pingu-sales",
+ "pingu-sync",
+ "reqwest 0.12.28",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tower-http",
+]
+
+[[package]]
+name = "pingu-tasks"
+version = "0.1.0"
+dependencies = [
+ "pingu-database",
+ "pingu-foundation",
+ "pingu-quotations",
+ "pingu-sales",
+ "rusqlite",
+ "serde",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 

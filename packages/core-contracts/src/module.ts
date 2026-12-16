@@ -35,6 +35,8 @@ export function docRefToPath(ref: DocRef): string {
       return `/catalogo/item/${ref.id}`;
     case "settings":
       return "/configuracion";
+    case "tasks":
+      return "/tareas";
     default:
       return "/";
   }

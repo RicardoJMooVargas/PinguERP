@@ -735,3 +735,79 @@ export interface SyncRunReport {
   blobsDownloaded: number;
   status: SyncStatusDto;
 }
+
+// ---------- Production Tasks (mod-tasks) ----------
+
+export type ProductionStatus =
+  | "pending"
+  | "in_progress"
+  | "paused"
+  | "done"
+  | "delivered"
+  | "cancelled";
+
+export type TaskSourceType = "quotation" | "sale" | "manual";
+export type TaskPaymentState = "paid" | "partial" | "unpaid";
+export type TaskDueUrgency = "overdue" | "urgent" | "soon" | "scheduled" | "none";
+
+export interface ProductionTaskDto {
+  id: string;
+  icon: string;
+  title: string;
+  notes?: string | null;
+  contactId?: string | null;
+  contactName?: string | null;
+  clientOrdersCount: number;
+  quotationId?: string | null;
+  quotationRef?: DocRef | null;
+  saleId?: string | null;
+  saleRef?: DocRef | null;
+  sourceType: TaskSourceType;
+  isConvertedToSale: boolean;
+  hasPayment: boolean;
+  paymentState: TaskPaymentState;
+  paidTotalScaled: number;
+  totalWithTaxScaled: number;
+  dueDate?: number | null;
+  dueUrgency: TaskDueUrgency;
+  productionStatus: ProductionStatus;
+  isPinned: boolean;
+  manualBoost: number;
+  priorityScore: number;
+  version: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface CreateTaskInput {
+  title?: string | null;
+  icon?: string | null;
+  notes?: string | null;
+  contactId?: string | null;
+  quotationId?: string | null;
+  saleId?: string | null;
+  dueDate?: number | null;
+  isPinned?: boolean;
+}
+
+export interface UpdateTaskInput {
+  title?: string | null;
+  icon?: string | null;
+  notes?: string | null;
+  contactId?: string | null;
+  clearContact?: boolean;
+  productionStatus?: ProductionStatus;
+  dueDate?: number | null;
+  clearDueDate?: boolean;
+  isPinned?: boolean;
+  manualBoost?: number;
+}
+
+export interface TaskQueueSummaryDto {
+  totalActive: number;
+  paidCount: number;
+  inProgressCount: number;
+  overdueOrUrgentCount: number;
+  quotationCount: number;
+  saleCount: number;
+}

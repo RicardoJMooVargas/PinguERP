@@ -135,6 +135,13 @@ pub fn run() {
             commands::sales::update_sale_meta,
             commands::sales::delete_sale,
             commands::sales::sales_summary,
+            commands::tasks::list_tasks,
+            commands::tasks::get_task,
+            commands::tasks::create_task,
+            commands::tasks::update_task,
+            commands::tasks::delete_task,
+            commands::tasks::tasks_summary,
+            commands::tasks::convert_task_to_sale,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

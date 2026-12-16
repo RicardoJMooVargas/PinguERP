@@ -4,6 +4,7 @@ use pingu_database::DbError;
 use pingu_quotations::QuotationError;
 use pingu_sales::SaleError;
 use pingu_settings::SettingsError;
+use pingu_tasks::TaskError;
 use serde::Serialize;
 use thiserror::Error;
 
@@ -23,6 +24,8 @@ pub enum AppError {
     Quotation(#[from] QuotationError),
     #[error("{0}")]
     Sale(#[from] SaleError),
+    #[error("{0}")]
+    Task(#[from] TaskError),
     #[error("{0}")]
     Sync(#[from] pingu_sync::SyncError),
     #[error("{0}")]

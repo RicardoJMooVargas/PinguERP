@@ -38,6 +38,7 @@ pub fn create_sale_from_quotation(
         qty_scaled,
         contact_id.as_deref(),
     )?;
+    pingu_tasks::link_sale_for_quotation(&tx, &ctx, &quotation_id, &doc.id, doc.contact_id.as_deref())?;
     tx.commit()?;
     Ok(doc)
 }

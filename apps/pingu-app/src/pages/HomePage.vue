@@ -105,6 +105,18 @@ onMounted(async () => {
 
         <button
           type="button"
+          @click="router.push('/tareas')"
+          class="text-left p-3 sm:p-4 rounded-[8px] border border-pc-border bg-pc-bg hover:bg-pc-hover transition-colors cursor-pointer"
+        >
+          <div class="text-xl sm:text-2xl mb-1.5 sm:mb-2">📋</div>
+          <div class="text-xs sm:text-sm font-semibold text-pc-text">Cola de Producción</div>
+          <div class="text-[11px] sm:text-xs text-pc-muted mt-0.5 line-clamp-2 sm:line-clamp-none">
+            Gestor de pedidos activos priorizados por pago, venta, entrega y cliente
+          </div>
+        </button>
+
+        <button
+          type="button"
           @click="router.push('/ventas')"
           class="text-left p-3 sm:p-4 rounded-[8px] border border-pc-border bg-pc-bg hover:bg-pc-hover transition-colors cursor-pointer"
         >

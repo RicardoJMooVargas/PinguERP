@@ -10,6 +10,7 @@ members = [
     "crates/modules/mod-catalog",
     "crates/modules/mod-quotations",
     "crates/modules/mod-sales",
+    "crates/modules/mod-tasks",
     "server/sync-gateway",
 ]
 
@@ -31,6 +32,7 @@ pingu-contacts = { path = "crates/modules/mod-contacts" }
 pingu-catalog = { path = "crates/modules/mod-catalog" }
 pingu-quotations = { path = "crates/modules/mod-quotations" }
 pingu-sales = { path = "crates/modules/mod-sales" }
+pingu-tasks = { path = "crates/modules/mod-tasks" }
 
 [profile.release]
 codegen-units = 1

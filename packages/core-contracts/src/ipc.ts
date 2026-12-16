@@ -10,6 +10,7 @@ import type {
   ContactDetailDto,
   ContactDto,
   ContactInput,
+  CreateTaskInput,
   DeviceInfoDto,
   DocRef,
   JoinWorkspaceInput,
@@ -18,6 +19,7 @@ import type {
   MachineDto,
   MachineInput,
   PaymentMethod,
+  ProductionTaskDto,
   QuotationDoc,
   QuotationDraft,
   QuotationSummaryDto,
@@ -32,11 +34,13 @@ import type {
   SyncConflictDto,
   SyncRunReport,
   SyncStatusDto,
+  TaskQueueSummaryDto,
   TestSyncConnectionInput,
   TrashItemDto,
   UnitDto,
   UpdateSettingsInput,
   UpdateSyncConfigInput,
+  UpdateTaskInput,
   WorkspaceSettingsDto,
 } from "./types";
 
@@ -198,5 +202,21 @@ export const api = {
     listConflicts: () => call<SyncConflictDto[]>("list_sync_conflicts"),
     resolveConflict: (conflictId: string, resolution: "local" | "remote") =>
       call<SyncStatusDto>("resolve_sync_conflict", { conflictId, resolution }),
+  },
+  tasks: {
+    list: (includeClosed = false) =>
+      call<ProductionTaskDto[]>("list_tasks", { includeClosed }),
+    get: (id: string) => call<ProductionTaskDto>("get_task", { id }),
+    create: (input: CreateTaskInput) =>
+      call<ProductionTaskDto>("create_task", { input }),
+    update: (id: string, input: UpdateTaskInput) =>
+      call<ProductionTaskDto>("update_task", { id, input }),
+    delete: (id: string) => call<void>("delete_task", { id }),
+    summary: () => call<TaskQueueSummaryDto>("tasks_summary"),
+    convertToSale: (id: string, qtyScaled?: number | null) =>
+      call<ProductionTaskDto>("convert_task_to_sale", {
+        id,
+        qtyScaled: qtyScaled ?? null,
+      }),
   },
 };

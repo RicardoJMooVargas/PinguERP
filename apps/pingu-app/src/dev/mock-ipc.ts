@@ -5,6 +5,7 @@ import type {
   IpcTransport,
   LaborRateDto,
   MachineDto,
+  ProductionTaskDto,
   QuotationDoc,
   QuotationDraft,
   SaleDoc,
@@ -460,6 +461,63 @@ const sales: SaleDoc[] = [
 
 const trash: TrashItemDto[] = [];
 
+const mockTasks: ProductionTaskDto[] = [
+  {
+    id: "task-1",
+    icon: "🧾",
+    title: "NOTA-D01-000001 · Figura Dragón 18cm",
+    notes: "Pintado acrílico azul metálico",
+    contactId: "c-1",
+    contactName: "María López",
+    clientOrdersCount: 3,
+    quotationId: "q-1",
+    saleId: "s-1",
+    sourceType: "sale",
+    isConvertedToSale: true,
+    hasPayment: true,
+    paymentState: "partial",
+    paidTotalScaled: 1000000,
+    totalWithTaxScaled: 3700000,
+    dueDate: now + 18 * 3600 * 1000,
+    dueUrgency: "urgent",
+    productionStatus: "in_progress",
+    isPinned: false,
+    manualBoost: 0,
+    priorityScore: 11630,
+    version: 1,
+    createdAt: now - 3600 * 1000,
+    updatedAt: now,
+  },
+];
+
+function computeMockPriority(t: ProductionTaskDto): void {
+  let score = 0;
+  if (t.isPinned) score += 100000;
+  if (t.paymentState === "paid") score += 12000;
+  else if (t.paymentState === "partial") score += 10000;
+  if (t.isConvertedToSale) score += 1000;
+  if (t.dueDate) {
+    const diff = t.dueDate - Date.now();
+    if (diff <= 0) {
+      score += 800;
+      t.dueUrgency = "overdue";
+    } else if (diff <= 86400000) {
+      score += 600;
+      t.dueUrgency = "urgent";
+    } else if (diff <= 3 * 86400000) {
+      score += 400;
+      t.dueUrgency = "soon";
+    } else {
+      score += 200;
+      t.dueUrgency = "scheduled";
+    }
+  } else {
+    t.dueUrgency = "none";
+  }
+  score += Math.min(50, Math.max(0, t.clientOrdersCount)) * 10 + t.manualBoost;
+  t.priorityScore = score;
+}
+
 function allRefs(): DocRef[] {
   return [
     ...quotations.map((q) => ({
@@ -516,6 +574,17 @@ function allRefs(): DocRef[] {
       subtitle: c.phone ?? null,
       updatedAt: c.updatedAt,
     })),
+    ...mockTasks
+      .filter((t) => t.productionStatus !== "delivered" && t.productionStatus !== "cancelled")
+      .map((t) => ({
+        module: "tasks",
+        kind: t.productionStatus,
+        id: t.id,
+        icon: t.icon,
+        title: t.title,
+        subtitle: t.sourceType,
+        updatedAt: t.updatedAt,
+      })),
   ];
 }
 
@@ -940,6 +1009,93 @@ export const mockTransport: IpcTransport = async <T>(
         currentDeviceName: mockSyncConfig.currentDevice.name,
         currentDeviceShortCode: mockSyncConfig.currentDevice.shortCode,
       } as T;
+    case "list_tasks": {
+      const inc = Boolean(args.includeClosed);
+      return mockTasks
+        .filter((t) => inc || (t.productionStatus !== "delivered" && t.productionStatus !== "cancelled"))
+        .sort((a, b) => b.priorityScore - a.priorityScore) as T;
+    }
+    case "get_task":
+      return (mockTasks.find((t) => t.id === args.id) ?? mockTasks[0]) as T;
+    case "create_task": {
+      const inp = (args.input ?? {}) as any;
+      const t: ProductionTaskDto = {
+        id: `task-${Date.now()}`,
+        icon: inp.saleId ? "🧾" : inp.quotationId ? "🏭" : "📋",
+        title: inp.title || "Pedido en cola",
+        notes: inp.notes ?? null,
+        contactId: inp.contactId ?? null,
+        contactName: contacts.find((c) => c.id === inp.contactId)?.displayName ?? null,
+        clientOrdersCount: inp.contactId ? 1 : 0,
+        quotationId: inp.quotationId ?? null,
+        saleId: inp.saleId ?? null,
+        sourceType: inp.saleId ? "sale" : inp.quotationId ? "quotation" : "manual",
+        isConvertedToSale: Boolean(inp.saleId),
+        hasPayment: false,
+        paymentState: "unpaid",
+        paidTotalScaled: 0,
+        totalWithTaxScaled: 0,
+        dueDate: inp.dueDate ?? null,
+        dueUrgency: "none",
+        productionStatus: "pending",
+        isPinned: Boolean(inp.isPinned),
+        manualBoost: 0,
+        priorityScore: 0,
+        version: 1,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      computeMockPriority(t);
+      mockTasks.unshift(t);
+      return t as T;
+    }
+    case "update_task": {
+      const idx = mockTasks.findIndex((t) => t.id === args.id);
+      if (idx >= 0) {
+        const inp = (args.input ?? {}) as any;
+        const cur = { ...mockTasks[idx], ...inp, updatedAt: Date.now() };
+        if (inp.clearContact) {
+          cur.contactId = null;
+          cur.contactName = null;
+        }
+        if (inp.clearDueDate) cur.dueDate = null;
+        computeMockPriority(cur);
+        mockTasks[idx] = cur;
+        return cur as T;
+      }
+      return mockTasks[0] as T;
+    }
+    case "delete_task": {
+      const idx = mockTasks.findIndex((t) => t.id === args.id);
+      if (idx >= 0) mockTasks.splice(idx, 1);
+      return undefined as T;
+    }
+    case "tasks_summary": {
+      const active = mockTasks.filter(
+        (t) => t.productionStatus !== "delivered" && t.productionStatus !== "cancelled",
+      );
+      return {
+        totalActive: active.length,
+        paidCount: active.filter((t) => t.hasPayment).length,
+        inProgressCount: active.filter((t) => t.productionStatus === "in_progress").length,
+        overdueOrUrgentCount: active.filter(
+          (t) => t.dueUrgency === "overdue" || t.dueUrgency === "urgent",
+        ).length,
+        quotationCount: active.filter((t) => !t.isConvertedToSale && t.quotationId).length,
+        saleCount: active.filter((t) => t.isConvertedToSale).length,
+      } as T;
+    }
+    case "convert_task_to_sale": {
+      const idx = mockTasks.findIndex((t) => t.id === args.id);
+      if (idx >= 0) {
+        mockTasks[idx].saleId = sales[0]?.id ?? "s-1";
+        mockTasks[idx].sourceType = "sale";
+        mockTasks[idx].isConvertedToSale = true;
+        computeMockPriority(mockTasks[idx]);
+        return mockTasks[idx] as T;
+      }
+      return mockTasks[0] as T;
+    }
     default:
       throw new Error(`Unknown mock command: ${cmd}`);
   }

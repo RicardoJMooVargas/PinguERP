@@ -28,6 +28,32 @@ impl Hlc {
         }
         format!("{:013}-{:04}-{}", guard.0, guard.1, device_id)
     }
+
+    /// Advances the local HLC state past a remote HLC timestamp (`<ms>-<counter>-<device_id>`)
+    /// so subsequent local events preserve causal ordering.
+    pub fn observe(remote_hlc: &str) {
+        let mut parts = remote_hlc.splitn(3, '-');
+        let Some(ms_str) = parts.next() else {
+            return;
+        };
+        let Some(cnt_str) = parts.next() else {
+            return;
+        };
+        let Ok(remote_ms) = ms_str.parse::<i64>() else {
+            return;
+        };
+        let Ok(remote_cnt) = cnt_str.parse::<u32>() else {
+            return;
+        };
+
+        let mut guard = HLC_STATE.lock().unwrap_or_else(|e| e.into_inner());
+        if remote_ms > guard.0 {
+            guard.0 = remote_ms;
+            guard.1 = remote_cnt;
+        } else if remote_ms == guard.0 && remote_cnt > guard.1 {
+            guard.1 = remote_cnt;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -39,5 +65,16 @@ mod tests {
         let a = Hlc::next("D01");
         let b = Hlc::next("D01");
         assert!(b > a, "expected {b} > {a}");
+    }
+
+    #[test]
+    fn hlc_observe_advances_past_remote() {
+        let far_future = "9999999999999-0042-remote";
+        Hlc::observe(far_future);
+        let local = Hlc::next("D01");
+        assert!(
+            local.as_str() > far_future,
+            "expected {local} > {far_future}"
+        );
     }
 }

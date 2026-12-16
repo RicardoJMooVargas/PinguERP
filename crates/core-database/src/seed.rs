@@ -22,23 +22,36 @@ pub fn seed_if_empty(conn: &mut Connection) -> Result<(), DbError> {
             id, name, business_display_name, base_currency,
             electricity_kwh_cost_scaled, default_waste_bps, default_tax_rate_bps,
             default_profit_margin_bps, default_rounding_mode, default_rounding_step_scaled,
-            default_rounding_target, note_footer_text, sync_mode,
+            default_rounding_target, note_footer_text, sync_mode, onboarding_completed,
             created_at, updated_at, hlc_timestamp, version, device_id, sync_status
         ) VALUES (
             ?1, 'Mi Negocio', 'Mi Negocio', 'MXN',
             30000, 500, 1600,
             10000, 'none', 10000,
-            'with_tax', 'Gracias por su preferencia.', 'local_only',
+            'with_tax', 'Gracias por su preferencia.', 'local_only', 0,
             ?2, ?2, ?3, 1, ?4, 'local_only'
         )",
         params![ws_id, now, hlc, device_id],
     )?;
 
+    let (platform, default_device_name) = if cfg!(target_os = "android") {
+        ("android", "Dispositivo Android")
+    } else if cfg!(target_os = "linux") {
+        ("linux", "PC Linux")
+    } else {
+        ("windows", "PC Windows")
+    };
+
     tx.execute(
         "INSERT INTO devices (
             id, workspace_id, short_code, name, platform, is_current, last_seen_at, created_at
-        ) VALUES (?1, ?2, 'D01', 'PC Windows', 'windows', 1, ?3, ?3)",
-        params![device_id, ws_id, now],
+        ) VALUES (?1, ?2, 'D01', ?3, ?4, 1, ?5, ?5)",
+        params![device_id, ws_id, default_device_name, platform, now],
+    )?;
+
+    tx.execute(
+        "INSERT OR IGNORE INTO sync_state (workspace_id, is_syncing) VALUES (?1, 0)",
+        params![ws_id],
     )?;
 
     tx.execute(

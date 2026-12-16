@@ -1,0 +1,15 @@
+services:
+  pingu-sync-gateway:
+    build:
+      context: ../..
+      dockerfile: server/sync-gateway/Dockerfile
+    container_name: pingu-sync-gateway
+    restart: unless-stopped
+    ports:
+      - "8787:8787"
+    environment:
+      PINGU_SYNC_ADDR: "0.0.0.0:8787"
+      PINGU_SYNC_DATA_DIR: "/data"
+      PINGU_SYNC_TOKEN: "${PINGU_SYNC_TOKEN:-cambia-este-token-secreto}"
+    volumes:
+      - ./sync-data:/data

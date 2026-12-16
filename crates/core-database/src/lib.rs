@@ -11,6 +11,9 @@ pub use seed::{load_ctx, seed_if_empty};
 
 const MIGRATION_0001: &str = include_str!("../migrations/0001_init.sql");
 const MIGRATION_0002: &str = include_str!("../migrations/0002_document_images.sql");
+const MIGRATION_0003: &str = include_str!("../migrations/0003_cloud_sync_config.sql");
+const MIGRATION_0004: &str = include_str!("../migrations/0004_s3_sync_config.sql");
+const MIGRATION_0005: &str = include_str!("../migrations/0005_onboarding_flag.sql");
 
 #[derive(Debug, Error)]
 pub enum DbError {
@@ -61,6 +64,24 @@ pub fn migrate(conn: &mut Connection) -> Result<(), DbError> {
         let tx = conn.transaction()?;
         tx.execute_batch(MIGRATION_0002)?;
         tx.execute_batch("PRAGMA user_version = 2;")?;
+        tx.commit()?;
+    }
+    if version < 3 {
+        let tx = conn.transaction()?;
+        tx.execute_batch(MIGRATION_0003)?;
+        tx.execute_batch("PRAGMA user_version = 3;")?;
+        tx.commit()?;
+    }
+    if version < 4 {
+        let tx = conn.transaction()?;
+        tx.execute_batch(MIGRATION_0004)?;
+        tx.execute_batch("PRAGMA user_version = 4;")?;
+        tx.commit()?;
+    }
+    if version < 5 {
+        let tx = conn.transaction()?;
+        tx.execute_batch(MIGRATION_0005)?;
+        tx.execute_batch("PRAGMA user_version = 5;")?;
         tx.commit()?;
     }
     Ok(())
@@ -114,8 +135,16 @@ mod tests {
         let seq_count: i64 = conn
             .query_row("SELECT COUNT(*) FROM document_sequences", [], |r| r.get(0))
             .unwrap();
+        let onboarding_completed: i64 = conn
+            .query_row(
+                "SELECT onboarding_completed FROM workspaces WHERE id = ?1",
+                [&ctx.workspace_id],
+                |r| r.get(0),
+            )
+            .unwrap();
 
         assert_eq!(ws_count, 1);
+        assert_eq!(onboarding_completed, 0);
         assert_eq!(unit_count, 12);
         assert_eq!(item_count, 3);
         assert_eq!(machine_count, 1);

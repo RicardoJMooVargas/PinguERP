@@ -57,3 +57,4 @@ export {
   type ThemePreset,
   type ThemeState,
 } from "./composables/useTheme";
+export { useViewport } from "./composables/useViewport";

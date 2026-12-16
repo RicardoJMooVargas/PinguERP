@@ -8,6 +8,7 @@ import type {
   QuotationDoc,
   QuotationDraft,
   SaleDoc,
+  SyncConfigDto,
   TrashItemDto,
   UnitDto,
   WorkspaceSettingsDto,
@@ -18,6 +19,46 @@ export const MOCK_MARKER = "__PINGU_DEV_MOCK_ONLY__";
 
 const now = Date.now();
 const mockAttachments = new Map<string, string>();
+let mockOnboardingCompleted =
+  typeof window !== "undefined"
+    ? !window.location.search.includes("onboarding=1")
+    : true;
+
+let mockSyncConfig: SyncConfigDto = {
+  workspaceId: "ws-1",
+  syncMode: "local_only",
+  syncProvider: "s3",
+  cloudEndpoint: null,
+  hasToken: false,
+  s3Bucket: null,
+  s3Region: "auto",
+  s3Prefix: "pingu-sync",
+  s3AccessKey: null,
+  hasS3SecretKey: false,
+  autoSyncIntervalSecs: 30,
+  currentDevice: {
+    id: "dev-1",
+    workspaceId: "ws-1",
+    shortCode: "D01",
+    name: "PC Windows (Mock)",
+    platform: "windows",
+    isCurrent: true,
+    lastSeenAt: now,
+    createdAt: now,
+  },
+  devices: [
+    {
+      id: "dev-1",
+      workspaceId: "ws-1",
+      shortCode: "D01",
+      name: "PC Windows (Mock)",
+      platform: "windows",
+      isCurrent: true,
+      lastSeenAt: now,
+      createdAt: now,
+    },
+  ],
+};
 
 let settings: WorkspaceSettingsDto = {
   id: "ws-1",
@@ -486,10 +527,41 @@ export const mockTransport: IpcTransport = async <T>(
     case "app_bootstrap":
       return {
         dbPath: `C:\\Users\\Demo\\AppData\\Roaming\\com.pingu.cotization\\pingu.db (${MOCK_MARKER})`,
+        onboardingCompleted: mockOnboardingCompleted,
         settings,
         units,
         recentDocs: allRefs().slice(0, 10),
       } as T;
+    case "complete_onboarding": {
+      const inp = (args.input ?? {}) as any;
+      if (inp.businessName) {
+        settings.name = String(inp.businessName).trim();
+        settings.businessDisplayName = settings.name;
+      }
+      if (inp.deviceName) {
+        const dname = String(inp.deviceName).trim();
+        if (dname) {
+          mockSyncConfig.currentDevice.name = dname;
+          mockSyncConfig.devices[0].name = dname;
+        }
+      }
+      if (inp.startClean) {
+        quotations.splice(0, quotations.length);
+        sales.splice(0, sales.length);
+        contacts.splice(0, contacts.length);
+        catalogItems.splice(0, catalogItems.length);
+        machines.splice(0, machines.length);
+        rates.splice(0, rates.length);
+      }
+      mockOnboardingCompleted = true;
+      return {
+        dbPath: `C:\\Users\\Demo\\AppData\\Roaming\\com.pingu.cotization\\pingu.db (${MOCK_MARKER})`,
+        onboardingCompleted: true,
+        settings,
+        units,
+        recentDocs: allRefs().slice(0, 10),
+      } as T;
+    }
     case "list_recent_docs": {
       const m = String(args.module || "");
       return allRefs()
@@ -782,6 +854,91 @@ export const mockTransport: IpcTransport = async <T>(
         grossProfitScaled: 1619940,
         receivablesScaled: 2700000,
         count: 1,
+      } as T;
+    case "get_sync_config":
+      return mockSyncConfig as T;
+    case "update_sync_config": {
+      const inp = args.input as any;
+      mockSyncConfig = {
+        ...mockSyncConfig,
+        syncMode: inp.syncMode,
+        syncProvider: inp.syncProvider ?? mockSyncConfig.syncProvider,
+        cloudEndpoint: inp.cloudEndpoint ?? null,
+        hasToken: inp.keepExistingToken ? mockSyncConfig.hasToken : Boolean(inp.syncToken),
+        s3Bucket: inp.s3Bucket !== undefined ? (inp.s3Bucket ?? null) : mockSyncConfig.s3Bucket,
+        s3Region: inp.s3Region || mockSyncConfig.s3Region || "auto",
+        s3Prefix: (inp.s3Prefix || "").replace(/^\/+|\/+$/g, "") || "pingu-sync",
+        s3AccessKey:
+          inp.s3AccessKey !== undefined ? (inp.s3AccessKey ?? null) : mockSyncConfig.s3AccessKey,
+        hasS3SecretKey: inp.keepExistingS3Secret
+          ? mockSyncConfig.hasS3SecretKey
+          : Boolean(inp.s3SecretKey),
+        autoSyncIntervalSecs: inp.autoSyncIntervalSecs ?? 30,
+      };
+      settings.syncMode = inp.syncMode;
+      return mockSyncConfig as T;
+    }
+    case "rename_current_device": {
+      const name = String(args.name || "").trim() || mockSyncConfig.currentDevice.name;
+      mockSyncConfig.currentDevice.name = name;
+      mockSyncConfig.devices[0].name = name;
+      return mockSyncConfig.currentDevice as T;
+    }
+    case "get_sync_status":
+      return {
+        syncMode: mockSyncConfig.syncMode,
+        isSyncing: false,
+        pendingCount: 0,
+        openConflictsCount: 0,
+        lastSuccessfulSyncAt: mockSyncConfig.syncMode === "hybrid_cloud" ? Date.now() : null,
+        lastError: null,
+        currentDeviceName: mockSyncConfig.currentDevice.name,
+        currentDeviceShortCode: mockSyncConfig.currentDevice.shortCode,
+      } as T;
+    case "sync_test_connection":
+      return undefined as T;
+    case "sync_list_s3_workspaces":
+      return [
+        {
+          workspaceId: mockSyncConfig.workspaceId,
+          name: settings.businessDisplayName || settings.name,
+          deviceCount: mockSyncConfig.devices.length,
+          updatedAt: Date.now(),
+        },
+      ] as T;
+    case "sync_now":
+    case "sync_enqueue_full_workspace":
+    case "sync_join_workspace":
+      mockOnboardingCompleted = true;
+      return {
+        pushed: 0,
+        pulled: 0,
+        conflicts: 0,
+        blobsUploaded: 0,
+        blobsDownloaded: 0,
+        status: {
+          syncMode: mockSyncConfig.syncMode,
+          isSyncing: false,
+          pendingCount: 0,
+          openConflictsCount: 0,
+          lastSuccessfulSyncAt: Date.now(),
+          lastError: null,
+          currentDeviceName: mockSyncConfig.currentDevice.name,
+          currentDeviceShortCode: mockSyncConfig.currentDevice.shortCode,
+        },
+      } as T;
+    case "list_sync_conflicts":
+      return [] as T;
+    case "resolve_sync_conflict":
+      return {
+        syncMode: mockSyncConfig.syncMode,
+        isSyncing: false,
+        pendingCount: 0,
+        openConflictsCount: 0,
+        lastSuccessfulSyncAt: Date.now(),
+        lastError: null,
+        currentDeviceName: mockSyncConfig.currentDevice.name,
+        currentDeviceShortCode: mockSyncConfig.currentDevice.shortCode,
       } as T;
     default:
       throw new Error(`Unknown mock command: ${cmd}`);

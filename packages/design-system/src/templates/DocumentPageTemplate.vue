@@ -88,7 +88,7 @@ function onDuplicateClick() {
 </script>
 
 <template>
-  <div class="max-w-[920px] mx-auto px-8 py-6 pb-20 print:p-0 print:max-w-none">
+  <div class="max-w-[920px] mx-auto px-3.5 sm:px-8 py-4 sm:py-6 pb-20 print:p-0 print:max-w-none">
     <!-- Normalized Document Toolbar (hidden when printing) -->
     <div
       class="pc-no-print mb-6 pb-3 border-b border-pc-border/70 flex flex-wrap items-center justify-between gap-3"
@@ -203,7 +203,7 @@ function onDuplicateClick() {
       />
       <h1
         v-else
-        class="px-1 py-0.5 text-3xl font-bold tracking-tight text-pc-text"
+        class="px-1 py-0.5 text-2xl sm:text-3xl font-bold tracking-tight text-pc-text break-words"
       >
         {{ title || "Sin título" }}
       </h1>

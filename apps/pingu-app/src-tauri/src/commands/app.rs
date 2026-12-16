@@ -1,8 +1,8 @@
 use pingu_database::{meta_values, record_outbox};
-use pingu_foundation::DocRef;
+use pingu_foundation::{now_ms, DocRef, Hlc};
 use pingu_settings::{UnitDto, WorkspaceSettingsDto};
 use rusqlite::params;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::error::{AppError, AppResult};
@@ -12,9 +12,18 @@ use crate::state::AppState;
 #[serde(rename_all = "camelCase")]
 pub struct AppBootstrapDto {
     pub db_path: String,
+    pub onboarding_completed: bool,
     pub settings: WorkspaceSettingsDto,
     pub units: Vec<UnitDto>,
     pub recent_docs: Vec<DocRef>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CompleteOnboardingInput {
+    pub business_name: Option<String>,
+    pub device_name: Option<String>,
+    pub start_clean: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -159,22 +168,122 @@ fn query_recent_for_module(
 #[tauri::command]
 pub fn app_bootstrap(state: State<'_, AppState>) -> AppResult<AppBootstrapDto> {
     let conn = state.lock_conn();
-    let settings = pingu_settings::get_settings(&conn, &state.ctx)?;
+    let ctx = state.ctx_snapshot();
+    let settings = pingu_settings::get_settings(&conn, &ctx)?;
     let units = pingu_settings::list_units(&conn)?;
+    let onboarding_completed: bool = conn
+        .query_row(
+            "SELECT onboarding_completed FROM workspaces WHERE id = ?1",
+            params![ctx.workspace_id],
+            |r| Ok(r.get::<_, i64>(0)? != 0),
+        )
+        .unwrap_or(true);
 
     let mut recent_docs = Vec::new();
     for m in ["quotations", "sales", "catalog", "contacts"] {
-        recent_docs.extend(query_recent_for_module(&conn, &state.ctx.workspace_id, m, 6)?);
+        recent_docs.extend(query_recent_for_module(&conn, &ctx.workspace_id, m, 6)?);
     }
     recent_docs.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
     recent_docs.truncate(12);
 
     Ok(AppBootstrapDto {
         db_path: state.db_path.clone(),
+        onboarding_completed,
         settings,
         units,
         recent_docs,
     })
+}
+
+#[tauri::command]
+pub fn complete_onboarding(
+    state: State<'_, AppState>,
+    input: Option<CompleteOnboardingInput>,
+) -> AppResult<AppBootstrapDto> {
+    let inp = input.unwrap_or_default();
+    let ctx = state.ctx_snapshot();
+    let now = now_ms();
+    let hlc = Hlc::next(&ctx.device_id);
+
+    {
+        let mut conn = state.lock_conn();
+        let tx = conn.transaction()?;
+
+        if let Some(ref bname) = inp
+            .business_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            tx.execute(
+                "UPDATE workspaces
+                 SET name = ?1,
+                     business_display_name = ?1,
+                     updated_at = ?2,
+                     hlc_timestamp = ?3,
+                     version = version + 1,
+                     device_id = ?4
+                 WHERE id = ?5",
+                params![bname, now, hlc, ctx.device_id, ctx.workspace_id],
+            )?;
+        }
+
+        if let Some(ref dname) = inp
+            .device_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            pingu_sync::rename_current_device(&tx, &ctx, dname)?;
+        }
+
+        if inp.start_clean.unwrap_or(false) {
+            let delete_order = [
+                "sync_outbox",
+                "sync_conflicts",
+                "sync_blobs",
+                "audit_logs",
+                "sale_payments",
+                "sale_items",
+                "sales",
+                "quotation_external_services",
+                "quotation_machine_lines",
+                "quotation_labor_lines",
+                "quotation_supplies",
+                "quotation_materials",
+                "quotation_product_lines",
+                "quotations",
+                "inventory_balances",
+                "inventory_movements",
+                "catalog_items",
+                "machines",
+                "labor_and_process_rates",
+                "contacts",
+            ];
+            for table in delete_order {
+                tx.execute(
+                    &format!("DELETE FROM {table} WHERE workspace_id = ?1"),
+                    params![ctx.workspace_id],
+                )?;
+            }
+            tx.execute(
+                "UPDATE document_sequences
+                 SET next_number = 1, updated_at = ?1
+                 WHERE workspace_id = ?2 AND doc_type IN ('quotation', 'sale_note')",
+                params![now, ctx.workspace_id],
+            )?;
+        }
+
+        tx.execute(
+            "UPDATE workspaces
+             SET onboarding_completed = 1, updated_at = ?1
+             WHERE id = ?2",
+            params![now, ctx.workspace_id],
+        )?;
+        tx.commit()?;
+    }
+
+    app_bootstrap(state)
 }
 
 #[tauri::command]
@@ -184,17 +293,19 @@ pub fn list_recent_docs(
     limit: Option<i64>,
 ) -> AppResult<Vec<DocRef>> {
     let conn = state.lock_conn();
-    query_recent_for_module(&conn, &state.ctx.workspace_id, &module, limit.unwrap_or(5))
+    let ctx = state.ctx_snapshot();
+    query_recent_for_module(&conn, &ctx.workspace_id, &module, limit.unwrap_or(5))
 }
 
 #[tauri::command]
 pub fn quick_find(state: State<'_, AppState>, query: String) -> AppResult<Vec<DocRef>> {
     let conn = state.lock_conn();
+    let ctx = state.ctx_snapshot();
     let q = query.trim();
     if q.is_empty() {
         let mut all = Vec::new();
         for m in ["quotations", "sales", "catalog", "contacts"] {
-            all.extend(query_recent_for_module(&conn, &state.ctx.workspace_id, m, 5)?);
+            all.extend(query_recent_for_module(&conn, &ctx.workspace_id, m, 5)?);
         }
         all.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
         all.truncate(20);
@@ -213,7 +324,7 @@ pub fn quick_find(state: State<'_, AppState>, query: String) -> AppResult<Vec<Do
                AND (title LIKE ?2 OR folio LIKE ?2)
              ORDER BY updated_at DESC LIMIT 10",
         )?;
-        let rows = stmt.query_map(params![state.ctx.workspace_id, pattern], |r| {
+        let rows = stmt.query_map(params![ctx.workspace_id, pattern], |r| {
             let qt: String = r.get(1)?;
             let icon: Option<String> = r.get(2)?;
             let fallback = match qt.as_str() {
@@ -245,7 +356,7 @@ pub fn quick_find(state: State<'_, AppState>, query: String) -> AppResult<Vec<Do
                AND (sale_note_folio LIKE ?2 OR COALESCE(customer_name_snapshot, '') LIKE ?2)
              ORDER BY updated_at DESC LIMIT 8",
         )?;
-        let rows = stmt.query_map(params![state.ctx.workspace_id, pattern], |r| {
+        let rows = stmt.query_map(params![ctx.workspace_id, pattern], |r| {
             let icon: Option<String> = r.get(2)?;
             Ok(DocRef {
                 module: "sales".to_string(),
@@ -278,7 +389,7 @@ pub fn quick_find(state: State<'_, AppState>, query: String) -> AppResult<Vec<Do
              WHERE workspace_id = ?1 AND deleted_at IS NULL AND name LIKE ?2
              ORDER BY updated_at DESC LIMIT 10",
         )?;
-        let rows = stmt.query_map(params![state.ctx.workspace_id, pattern], |r| {
+        let rows = stmt.query_map(params![ctx.workspace_id, pattern], |r| {
             let kind: String = r.get(0)?;
             let icon: Option<String> = r.get(2)?;
             let fallback = match kind.as_str() {
@@ -310,7 +421,7 @@ pub fn quick_find(state: State<'_, AppState>, query: String) -> AppResult<Vec<Do
                AND (display_name LIKE ?2 OR COALESCE(phone,'') LIKE ?2 OR COALESCE(email,'') LIKE ?2)
              ORDER BY updated_at DESC LIMIT 8",
         )?;
-        let rows = stmt.query_map(params![state.ctx.workspace_id, pattern], |r| {
+        let rows = stmt.query_map(params![ctx.workspace_id, pattern], |r| {
             let ct: String = r.get(1)?;
             let icon: Option<String> = r.get(2)?;
             let fallback = if ct == "supplier" { "🏭" } else { "👤" };
@@ -336,6 +447,7 @@ pub fn quick_find(state: State<'_, AppState>, query: String) -> AppResult<Vec<Do
 #[tauri::command]
 pub fn list_trash(state: State<'_, AppState>) -> AppResult<Vec<TrashItemDto>> {
     let conn = state.lock_conn();
+    let ctx = state.ctx_snapshot();
     let mut items = Vec::new();
     let mut stmt = conn.prepare(
         "SELECT 'quotations' as m, quotation_type as k, id, COALESCE(icon, '📄'), title, folio, deleted_at
@@ -357,7 +469,7 @@ pub fn list_trash(state: State<'_, AppState>) -> AppResult<Vec<TrashItemDto>> {
          FROM labor_and_process_rates WHERE workspace_id = ?1 AND deleted_at IS NOT NULL
          ORDER BY deleted_at DESC",
     )?;
-    let rows = stmt.query_map(params![state.ctx.workspace_id], |r| {
+    let rows = stmt.query_map(params![ctx.workspace_id], |r| {
         Ok(TrashItemDto {
             module: r.get(0)?,
             kind: r.get(1)?,
@@ -392,8 +504,9 @@ pub fn restore_doc(
     };
 
     let mut conn = state.lock_conn();
+    let ctx = state.ctx_snapshot();
     let tx = conn.transaction()?;
-    let meta = meta_values(&state.ctx);
+    let meta = meta_values(&ctx);
     let sql = format!(
         "UPDATE {table}
          SET deleted_at = NULL, updated_at = ?1, hlc_timestamp = ?2,
@@ -402,7 +515,7 @@ pub fn restore_doc(
     );
     let affected = tx.execute(
         &sql,
-        params![meta.now, meta.hlc, meta.device_id, state.ctx.workspace_id, id],
+        params![meta.now, meta.hlc, meta.device_id, ctx.workspace_id, id],
     )?;
     if affected > 0 {
         let version: i64 = tx.query_row(
@@ -411,7 +524,7 @@ pub fn restore_doc(
             |r| r.get(0),
         )?;
         let payload = serde_json::json!({ "id": id, "restoredAt": meta.now });
-        record_outbox(&tx, &state.ctx, table, &id, "UPDATE", &payload, version)?;
+        record_outbox(&tx, &ctx, table, &id, "UPDATE", &payload, version)?;
     }
     tx.commit()?;
     Ok(())

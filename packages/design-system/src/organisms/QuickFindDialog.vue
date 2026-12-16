@@ -81,7 +81,7 @@ function onKeydown(e: KeyboardEvent) {
   <Teleport to="body">
     <div
       v-if="open"
-      class="fixed inset-0 z-50 bg-black/25 flex items-start justify-center pt-[12vh] px-4"
+      class="fixed inset-0 z-50 bg-black/25 flex items-start justify-center pt-4 sm:pt-[12vh] px-3 sm:px-4"
       @click.self="emit('close')"
       @keydown="onKeydown"
     >

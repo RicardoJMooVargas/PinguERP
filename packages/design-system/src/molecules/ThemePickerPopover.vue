@@ -87,7 +87,7 @@ onUnmounted(() => {
     </button>
 
     <Teleport to="body">
-      <div v-if="open" class="fixed inset-0 z-40" @mousedown="close" />
+      <div v-if="open" class="fixed inset-0 z-40" @mousedown="close" @click="close" />
       <div
         v-if="open"
         :style="panelStyle"

@@ -6,10 +6,13 @@ import type {
   CatalogItemDto,
   CatalogItemInput,
   CatalogItemKind,
+  CompleteOnboardingInput,
   ContactDetailDto,
   ContactDto,
   ContactInput,
+  DeviceInfoDto,
   DocRef,
+  JoinWorkspaceInput,
   LaborRateDto,
   LaborRateInput,
   MachineDto,
@@ -20,13 +23,20 @@ import type {
   QuotationSummaryDto,
   QuotationType,
   RateKind,
+  RemoteWorkspaceSummaryDto,
   SaleDoc,
   SaleMetaUpdate,
   SalesKpiSummaryDto,
   SaleSummaryDto,
+  SyncConfigDto,
+  SyncConflictDto,
+  SyncRunReport,
+  SyncStatusDto,
+  TestSyncConnectionInput,
   TrashItemDto,
   UnitDto,
   UpdateSettingsInput,
+  UpdateSyncConfigInput,
   WorkspaceSettingsDto,
 } from "./types";
 
@@ -48,6 +58,8 @@ function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
 export const api = {
   app: {
     bootstrap: () => call<AppBootstrapDto>("app_bootstrap"),
+    completeOnboarding: (input?: CompleteOnboardingInput) =>
+      call<AppBootstrapDto>("complete_onboarding", { input: input ?? {} }),
     quickFind: (query: string) => call<DocRef[]>("quick_find", { query }),
     listRecentDocs: (module: string, limit = 5) =>
       call<DocRef[]>("list_recent_docs", { module, limit }),
@@ -167,5 +179,24 @@ export const api = {
     delete: (saleId: string) => call<void>("delete_sale", { saleId }),
     summary: (fromMs: number, toMs: number) =>
       call<SalesKpiSummaryDto>("sales_summary", { fromMs, toMs }),
+  },
+  sync: {
+    getConfig: () => call<SyncConfigDto>("get_sync_config"),
+    updateConfig: (input: UpdateSyncConfigInput) =>
+      call<SyncConfigDto>("update_sync_config", { input }),
+    renameDevice: (name: string) =>
+      call<DeviceInfoDto>("rename_current_device", { name }),
+    getStatus: () => call<SyncStatusDto>("get_sync_status"),
+    testConnection: (input: TestSyncConnectionInput) =>
+      call<void>("sync_test_connection", { input }),
+    listS3Workspaces: (input: TestSyncConnectionInput) =>
+      call<RemoteWorkspaceSummaryDto[]>("sync_list_s3_workspaces", { input }),
+    syncNow: () => call<SyncRunReport>("sync_now"),
+    enqueueFullWorkspace: () => call<SyncRunReport>("sync_enqueue_full_workspace"),
+    joinWorkspace: (input: JoinWorkspaceInput) =>
+      call<SyncRunReport>("sync_join_workspace", { input }),
+    listConflicts: () => call<SyncConflictDto[]>("list_sync_conflicts"),
+    resolveConflict: (conflictId: string, resolution: "local" | "remote") =>
+      call<SyncStatusDto>("resolve_sync_conflict", { conflictId, resolution }),
   },
 };

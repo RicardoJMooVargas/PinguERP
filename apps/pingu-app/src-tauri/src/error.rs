@@ -24,6 +24,10 @@ pub enum AppError {
     #[error("{0}")]
     Sale(#[from] SaleError),
     #[error("{0}")]
+    Sync(#[from] pingu_sync::SyncError),
+    #[error("{0}")]
+    Device(#[from] pingu_sync::DeviceError),
+    #[error("{0}")]
     Message(String),
 }
 

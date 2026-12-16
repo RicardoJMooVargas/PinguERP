@@ -38,7 +38,7 @@ const open = ref(true);
 <template>
   <Callout icon="🔒" tone="neutral">
     <div class="flex flex-col gap-2">
-      <div class="flex items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
           @click="open = !open"

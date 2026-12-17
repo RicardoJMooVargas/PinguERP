@@ -81,6 +81,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::app::app_bootstrap,
             commands::app::complete_onboarding,
+            commands::app::reset_local_database,
             commands::app::quick_find,
             commands::app::list_recent_docs,
             commands::app::list_trash,

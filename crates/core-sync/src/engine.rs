@@ -538,7 +538,39 @@ pub async fn join_cloud_workspace_with_input(
         *ctx_guard = new_ctx;
     }
 
-    sync_now(http, conn_mutex, ctx_mutex, attachments_dir).await
+    let report = sync_now(http, conn_mutex, ctx_mutex, attachments_dir).await?;
+    {
+        let conn = conn_mutex.lock().unwrap_or_else(|e| e.into_inner());
+        let ws_id = ctx_mutex
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .workspace_id
+            .clone();
+        conn.execute(
+            "UPDATE workspaces SET onboarding_completed = 1 WHERE id = ?1",
+            params![ws_id],
+        )?;
+    }
+    Ok(report)
+}
+
+fn category_parent_rank(ev: &PulledEventDto) -> u8 {
+    if ev.table_name != "categories" {
+        return 0;
+    }
+    match ev.payload.get("parent_id").and_then(|v| v.as_str()) {
+        Some(s) if !s.trim().is_empty() => 1,
+        _ => 0,
+    }
+}
+
+fn sort_pulled_events(events: &mut [PulledEventDto]) {
+    events.sort_by(|a, b| {
+        table_sync_order_rank(&a.table_name)
+            .cmp(&table_sync_order_rank(&b.table_name))
+            .then_with(|| category_parent_rank(a).cmp(&category_parent_rank(b)))
+            .then_with(|| a.hlc_timestamp.cmp(&b.hlc_timestamp))
+    });
 }
 
 fn mark_syncing(conn: &Connection, workspace_id: &str, syncing: bool) {
@@ -767,7 +799,9 @@ async fn run_sync_cycle(
             let tx = conn.transaction()?;
             let _ = tx.execute_batch("PRAGMA defer_foreign_keys = ON;");
 
-            for ev in &pull.events {
+            let mut sorted_events = pull.events.clone();
+            sort_pulled_events(&mut sorted_events);
+            for ev in &sorted_events {
                 match apply_remote_event(&tx, ctx, ev, false)? {
                     ApplyOutcome::Applied => total_pulled += 1,
                     ApplyOutcome::ConflictRecorded => total_conflicts += 1,
@@ -1295,8 +1329,11 @@ async fn run_s3_sync_cycle(
         pending_batches.push((filename.to_string(), origin_dev.to_string(), key));
     }
 
-    // Process oldest HLC batch files first across devices
+    // Process oldest HLC batch files first across devices, then apply all pulled events
+    // in a single dependency-ordered transaction so cross-batch parent/child FKs always resolve.
     pending_batches.sort();
+    let mut all_pulled_events: Vec<PulledEventDto> = Vec::new();
+    let mut cursor_dirty = false;
 
     for (_filename, origin_dev, key) in pending_batches {
         let Some(batch) = client.get_json::<S3BatchFile>(&key).await? else {
@@ -1315,43 +1352,47 @@ async fn run_s3_sync_cycle(
                     }
                 }
             }
+            all_pulled_events.push(PulledEventDto {
+                seq: 0,
+                outbox_id: ch.outbox_id.clone(),
+                table_name: ch.table_name.clone(),
+                record_id: ch.record_id.clone(),
+                operation: ch.operation.clone(),
+                payload: ch.payload.clone(),
+                base_version: ch.base_version,
+                hlc_timestamp: ch.hlc_timestamp.clone(),
+                origin_device_id: ch.origin_device_id.clone(),
+                origin_device_name: batch.origin_device_name.clone(),
+            });
         }
 
-        {
-            let mut conn = conn_mutex.lock().unwrap_or_else(|e| e.into_inner());
-            let tx = conn.transaction()?;
-            let _ = tx.execute_batch("PRAGMA defer_foreign_keys = ON;");
+        cursor_map.insert(origin_dev, key);
+        cursor_dirty = true;
+    }
 
-            for ch in &batch.changes {
-                let ev = PulledEventDto {
-                    seq: 0,
-                    outbox_id: ch.outbox_id.clone(),
-                    table_name: ch.table_name.clone(),
-                    record_id: ch.record_id.clone(),
-                    operation: ch.operation.clone(),
-                    payload: ch.payload.clone(),
-                    base_version: ch.base_version,
-                    hlc_timestamp: ch.hlc_timestamp.clone(),
-                    origin_device_id: ch.origin_device_id.clone(),
-                    origin_device_name: batch.origin_device_name.clone(),
-                };
-                match apply_remote_event(&tx, ctx, &ev, false)? {
-                    ApplyOutcome::Applied => total_pulled += 1,
-                    ApplyOutcome::ConflictRecorded => total_conflicts += 1,
-                    ApplyOutcome::SkippedEcho | ApplyOutcome::SkippedOlder => {}
-                }
+    if cursor_dirty {
+        sort_pulled_events(&mut all_pulled_events);
+
+        let mut conn = conn_mutex.lock().unwrap_or_else(|e| e.into_inner());
+        let tx = conn.transaction()?;
+        let _ = tx.execute_batch("PRAGMA defer_foreign_keys = ON;");
+
+        for ev in &all_pulled_events {
+            match apply_remote_event(&tx, ctx, ev, false)? {
+                ApplyOutcome::Applied => total_pulled += 1,
+                ApplyOutcome::ConflictRecorded => total_conflicts += 1,
+                ApplyOutcome::SkippedEcho | ApplyOutcome::SkippedOlder => {}
             }
-
-            cursor_map.insert(origin_dev, key);
-            let cursor_json = serde_json::json!({ "s3": &cursor_map }).to_string();
-            tx.execute(
-                "INSERT INTO sync_state (workspace_id, last_pull_cursor)
-                 VALUES (?1, ?2)
-                 ON CONFLICT(workspace_id) DO UPDATE SET last_pull_cursor = excluded.last_pull_cursor",
-                params![ctx.workspace_id, cursor_json],
-            )?;
-            tx.commit()?;
         }
+
+        let cursor_json = serde_json::json!({ "s3": &cursor_map }).to_string();
+        tx.execute(
+            "INSERT INTO sync_state (workspace_id, last_pull_cursor)
+             VALUES (?1, ?2)
+             ON CONFLICT(workspace_id) DO UPDATE SET last_pull_cursor = excluded.last_pull_cursor",
+            params![ctx.workspace_id, cursor_json],
+        )?;
+        tx.commit()?;
     }
 
     // 3) Push phase (skips records with open unresolved conflicts)

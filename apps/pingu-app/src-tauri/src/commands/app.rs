@@ -3,7 +3,7 @@ use pingu_foundation::{now_ms, DocRef, Hlc};
 use pingu_settings::{UnitDto, WorkspaceSettingsDto};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
 
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
@@ -610,5 +610,88 @@ pub fn restore_doc(
         record_outbox(&tx, &ctx, table, &id, "UPDATE", &payload, version)?;
     }
     tx.commit()?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn reset_local_database(app: AppHandle, state: State<'_, AppState>) -> AppResult<()> {
+    let ctx = state.ctx_snapshot();
+    let now = now_ms();
+    let hlc = Hlc::next(&ctx.device_id);
+
+    {
+        let mut conn = state.lock_conn();
+        let tx = conn.transaction()?;
+
+        let delete_order = [
+            "document_files",
+            "production_tasks",
+            "sync_outbox",
+            "sync_conflicts",
+            "sync_blobs",
+            "audit_logs",
+            "sale_payments",
+            "sale_items",
+            "sales",
+            "quotation_external_services",
+            "quotation_machine_lines",
+            "quotation_labor_lines",
+            "quotation_supplies",
+            "quotation_materials",
+            "quotation_product_lines",
+            "quotations",
+            "inventory_balances",
+            "inventory_movements",
+            "catalog_items",
+            "machines",
+            "labor_and_process_rates",
+            "contacts",
+        ];
+        for table in delete_order {
+            tx.execute(
+                &format!("DELETE FROM {table} WHERE workspace_id = ?1"),
+                params![ctx.workspace_id],
+            )?;
+        }
+
+        tx.execute(
+            "UPDATE sync_state
+             SET last_pull_cursor = NULL,
+                 last_push_hlc = NULL,
+                 last_successful_sync_at = NULL,
+                 last_error = NULL,
+                 is_syncing = 0
+             WHERE workspace_id = ?1",
+            params![ctx.workspace_id],
+        )?;
+
+        tx.execute(
+            "UPDATE document_sequences
+             SET next_number = 1, updated_at = ?1
+             WHERE workspace_id = ?2 AND doc_type IN ('quotation', 'sale_note')",
+            params![now, ctx.workspace_id],
+        )?;
+
+        tx.execute(
+            "UPDATE workspaces
+             SET sync_mode = 'local_only',
+                 onboarding_completed = 0,
+                 cloud_endpoint = NULL,
+                 sync_token = NULL,
+                 s3_bucket = NULL,
+                 s3_access_key = NULL,
+                 s3_secret_key = NULL,
+                 updated_at = ?1,
+                 hlc_timestamp = ?2,
+                 version = version + 1,
+                 device_id = ?3
+             WHERE id = ?4",
+            params![now, hlc, ctx.device_id, ctx.workspace_id],
+        )?;
+
+        tx.commit()?;
+    }
+
+    let _ = app.emit("pingu:reset-onboarding", ());
     Ok(())
 }

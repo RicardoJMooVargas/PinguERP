@@ -1336,6 +1336,55 @@ fn resolve_user_id(tx: &Transaction<'_>, ctx: &Ctx, candidate: &str) -> Result<S
     Ok(exists.unwrap_or_else(|| ctx.user_id.clone()))
 }
 
+fn opt_existing_fk(
+    tx: &Transaction<'_>,
+    table: &str,
+    candidate: &Option<String>,
+) -> Result<Option<String>, rusqlite::Error> {
+    let Some(id) = candidate.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(None);
+    };
+    let valid_table = matches!(
+        table,
+        "categories"
+            | "contacts"
+            | "catalog_items"
+            | "machines"
+            | "labor_and_process_rates"
+            | "quotations"
+            | "sales"
+            | "sync_blobs"
+    );
+    if !valid_table {
+        return Ok(None);
+    }
+    let exists: Option<i64> = tx
+        .query_row(&format!("SELECT 1 FROM {table} WHERE id = ?1"), params![id], |r| r.get(0))
+        .optional()?;
+    Ok(if exists.is_some() {
+        Some(id.to_string())
+    } else {
+        None
+    })
+}
+
+fn resolve_unit_id(tx: &Transaction<'_>, candidate: &str) -> Result<String, rusqlite::Error> {
+    let trimmed = candidate.trim();
+    if !trimmed.is_empty() {
+        let exists: Option<String> = tx
+            .query_row(
+                "SELECT id FROM units_of_measure WHERE id = ?1",
+                params![trimmed],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(id) = exists {
+            return Ok(id);
+        }
+    }
+    Ok("unit".to_string())
+}
+
 fn check_local_state(
     tx: &Transaction<'_>,
     workspace_id: &str,
@@ -1557,6 +1606,11 @@ pub fn apply_remote_event(
         "categories" => {
             let s: CategorySnap = serde_json::from_value(event.payload.clone())
                 .map_err(|e| SnapshotError::Malformed("categories".into(), e.to_string()))?;
+            let parent_id = if s.parent_id.as_deref() == Some(s.id.as_str()) {
+                None
+            } else {
+                opt_existing_fk(tx, "categories", &s.parent_id)?
+            };
             tx.execute(
                 "INSERT INTO categories (
                     id, workspace_id, parent_id, name, applies_to,
@@ -1575,7 +1629,7 @@ pub fn apply_remote_event(
                 params![
                     s.id,
                     ctx.workspace_id,
-                    s.parent_id,
+                    parent_id,
                     s.name,
                     s.applies_to,
                     s.created_at,
@@ -1642,6 +1696,11 @@ pub fn apply_remote_event(
         "catalog_items" => {
             let s: CatalogItemSnap = serde_json::from_value(event.payload.clone())
                 .map_err(|e| SnapshotError::Malformed("catalog_items".into(), e.to_string()))?;
+            let category_id = opt_existing_fk(tx, "categories", &s.category_id)?;
+            let supplier_contact_id = opt_existing_fk(tx, "contacts", &s.supplier_contact_id)?;
+            let image_blob_id = opt_existing_fk(tx, "sync_blobs", &s.image_blob_id)?;
+            let purchase_unit_id = resolve_unit_id(tx, &s.purchase_unit_id)?;
+            let default_usage_unit_id = resolve_unit_id(tx, &s.default_usage_unit_id)?;
             tx.execute(
                 "INSERT INTO catalog_items (
                     id, workspace_id, category_id, supplier_contact_id, item_kind, icon, sku,
@@ -1684,18 +1743,18 @@ pub fn apply_remote_event(
                 params![
                     s.id,
                     ctx.workspace_id,
-                    s.category_id,
-                    s.supplier_contact_id,
+                    category_id,
+                    supplier_contact_id,
                     s.item_kind,
                     s.icon,
                     s.sku,
                     s.barcode,
                     s.name,
                     s.description,
-                    s.purchase_unit_id,
+                    purchase_unit_id,
                     s.purchase_pack_qty_scaled,
                     s.purchase_cost_scaled,
-                    s.default_usage_unit_id,
+                    default_usage_unit_id,
                     s.pricing_mode,
                     s.default_profit_margin_bps,
                     s.tax_rate_bps,
@@ -1704,7 +1763,7 @@ pub fn apply_remote_event(
                     s.source_quotation_id,
                     s.track_inventory,
                     s.min_stock_scaled,
-                    s.image_blob_id,
+                    image_blob_id,
                     s.is_active,
                     s.created_at,
                     s.updated_at,
@@ -1809,6 +1868,10 @@ pub fn apply_remote_event(
             let s: QuotationSnap = serde_json::from_value(event.payload.clone())
                 .map_err(|e| SnapshotError::Malformed("quotations".into(), e.to_string()))?;
             let user_id = resolve_user_id(tx, ctx, &s.created_by_user_id)?;
+            let contact_id = opt_existing_fk(tx, "contacts", &s.contact_id)?;
+            let category_id = opt_existing_fk(tx, "categories", &s.category_id)?;
+            let published_catalog_item_id =
+                opt_existing_fk(tx, "catalog_items", &s.published_catalog_item_id)?;
             tx.execute(
                 "INSERT INTO quotations (
                     id, workspace_id, folio, quotation_type, icon, title, description,
@@ -1886,8 +1949,8 @@ pub fn apply_remote_event(
                     s.icon,
                     s.title,
                     s.description,
-                    s.contact_id,
-                    s.category_id,
+                    contact_id,
+                    category_id,
                     s.is_template,
                     s.status,
                     s.batch_qty_scaled,
@@ -1916,7 +1979,7 @@ pub fn apply_remote_event(
                     s.unit_cost_scaled,
                     s.unit_price_without_tax_scaled,
                     s.unit_price_with_tax_scaled,
-                    s.published_catalog_item_id,
+                    published_catalog_item_id,
                     s.valid_until,
                     s.terms_and_notes,
                     s.internal_notes,
@@ -1943,6 +2006,7 @@ pub fn apply_remote_event(
                 &s.device_id,
             )?;
             for l in &s.product_lines {
+                let catalog_item_id = opt_existing_fk(tx, "catalog_items", &l.catalog_item_id)?;
                 tx.execute(
                     "INSERT INTO quotation_product_lines (
                         id, workspace_id, quotation_id, line_order, catalog_item_id,
@@ -1976,7 +2040,7 @@ pub fn apply_remote_event(
                         ctx.workspace_id,
                         s.id,
                         l.line_order,
-                        l.catalog_item_id,
+                        catalog_item_id,
                         l.description,
                         l.qty_scaled,
                         l.unit_cost_snapshot,
@@ -2009,6 +2073,8 @@ pub fn apply_remote_event(
                 &s.device_id,
             )?;
             for m in &s.materials {
+                let catalog_item_id = opt_existing_fk(tx, "catalog_items", &m.catalog_item_id)?;
+                let usage_unit_id = resolve_unit_id(tx, &m.usage_unit_id)?;
                 tx.execute(
                     "INSERT INTO quotation_materials (
                         id, workspace_id, quotation_id, line_order, catalog_item_id,
@@ -2036,9 +2102,9 @@ pub fn apply_remote_event(
                         ctx.workspace_id,
                         s.id,
                         m.line_order,
-                        m.catalog_item_id,
+                        catalog_item_id,
                         m.name_snapshot,
-                        m.usage_unit_id,
+                        usage_unit_id,
                         m.qty_used_scaled,
                         m.waste_bps,
                         m.unit_cost_in_usage_unit_scaled,
@@ -2065,6 +2131,8 @@ pub fn apply_remote_event(
                 &s.device_id,
             )?;
             for sup in &s.supplies {
+                let catalog_item_id = opt_existing_fk(tx, "catalog_items", &sup.catalog_item_id)?;
+                let usage_unit_id = resolve_unit_id(tx, &sup.usage_unit_id)?;
                 tx.execute(
                     "INSERT INTO quotation_supplies (
                         id, workspace_id, quotation_id, line_order, catalog_item_id,
@@ -2091,9 +2159,9 @@ pub fn apply_remote_event(
                         ctx.workspace_id,
                         s.id,
                         sup.line_order,
-                        sup.catalog_item_id,
+                        catalog_item_id,
                         sup.name_snapshot,
-                        sup.usage_unit_id,
+                        usage_unit_id,
                         sup.qty_used_scaled,
                         sup.unit_cost_scaled,
                         sup.line_cost_total_scaled,
@@ -2119,6 +2187,7 @@ pub fn apply_remote_event(
                 &s.device_id,
             )?;
             for l in &s.labor_lines {
+                let rate_id = opt_existing_fk(tx, "labor_and_process_rates", &l.rate_id)?;
                 tx.execute(
                     "INSERT INTO quotation_labor_lines (
                         id, workspace_id, quotation_id, line_order, rate_id, description,
@@ -2146,7 +2215,7 @@ pub fn apply_remote_event(
                         ctx.workspace_id,
                         s.id,
                         l.line_order,
-                        l.rate_id,
+                        rate_id,
                         l.description,
                         l.billing_mode,
                         l.duration_minutes,
@@ -2175,6 +2244,7 @@ pub fn apply_remote_event(
                 &s.device_id,
             )?;
             for m in &s.machine_lines {
+                let machine_id = opt_existing_fk(tx, "machines", &m.machine_id)?;
                 tx.execute(
                     "INSERT INTO quotation_machine_lines (
                         id, workspace_id, quotation_id, line_order, machine_id,
@@ -2204,7 +2274,7 @@ pub fn apply_remote_event(
                         ctx.workspace_id,
                         s.id,
                         m.line_order,
-                        m.machine_id,
+                        machine_id,
                         m.machine_name_snapshot,
                         m.usage_minutes,
                         m.power_watts_snapshot,
@@ -2234,6 +2304,8 @@ pub fn apply_remote_event(
                 &s.device_id,
             )?;
             for ext in &s.external_services {
+                let rate_id = opt_existing_fk(tx, "labor_and_process_rates", &ext.rate_id)?;
+                let supplier_contact_id = opt_existing_fk(tx, "contacts", &ext.supplier_contact_id)?;
                 tx.execute(
                     "INSERT INTO quotation_external_services (
                         id, workspace_id, quotation_id, line_order, rate_id,
@@ -2260,8 +2332,8 @@ pub fn apply_remote_event(
                         ctx.workspace_id,
                         s.id,
                         ext.line_order,
-                        ext.rate_id,
-                        ext.supplier_contact_id,
+                        rate_id,
+                        supplier_contact_id,
                         ext.description,
                         ext.qty_scaled,
                         ext.unit_cost_scaled,
@@ -2280,6 +2352,7 @@ pub fn apply_remote_event(
             let s: SaleSnap = serde_json::from_value(event.payload.clone())
                 .map_err(|e| SnapshotError::Malformed("sales".into(), e.to_string()))?;
             let user_id = resolve_user_id(tx, ctx, &s.created_by_user_id)?;
+            let contact_id = opt_existing_fk(tx, "contacts", &s.contact_id)?;
             tx.execute(
                 "INSERT INTO sales (
                     id, workspace_id, sale_note_folio, icon, contact_id,
@@ -2324,7 +2397,7 @@ pub fn apply_remote_event(
                     ctx.workspace_id,
                     s.sale_note_folio,
                     s.icon,
-                    s.contact_id,
+                    contact_id,
                     s.customer_name_snapshot,
                     s.sale_date,
                     s.status,
@@ -2362,6 +2435,8 @@ pub fn apply_remote_event(
                 &s.device_id,
             )?;
             for it in &s.items {
+                let quotation_id = opt_existing_fk(tx, "quotations", &it.quotation_id)?;
+                let catalog_item_id = opt_existing_fk(tx, "catalog_items", &it.catalog_item_id)?;
                 tx.execute(
                     "INSERT INTO sale_items (
                         id, workspace_id, sale_id, line_order, source_type, quotation_id,
@@ -2406,9 +2481,9 @@ pub fn apply_remote_event(
                         s.id,
                         it.line_order,
                         it.source_type,
-                        it.quotation_id,
+                        quotation_id,
                         it.quotation_type_snapshot,
-                        it.catalog_item_id,
+                        catalog_item_id,
                         it.description,
                         it.qty_scaled,
                         it.unit_cost_snapshot_scaled,
@@ -2462,6 +2537,9 @@ pub fn apply_remote_event(
         "sale_payments" => {
             let p: SalePaymentSnap = serde_json::from_value(event.payload.clone())
                 .map_err(|e| SnapshotError::Malformed("sale_payments".into(), e.to_string()))?;
+            if opt_existing_fk(tx, "sales", &Some(p.sale_id.clone()))?.is_none() {
+                return Ok(ApplyOutcome::SkippedOlder);
+            }
             let p_user = resolve_user_id(tx, ctx, &p.created_by_user_id)?;
             tx.execute(
                 "INSERT OR IGNORE INTO sale_payments (
@@ -2637,4 +2715,263 @@ fn apply_child_soft_prune(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pingu_database::{load_ctx, migrate, open_in_memory, seed_if_empty};
+
+    #[test]
+    fn apply_remote_event_sanitizes_dangling_fks_and_preserves_valid_ones() {
+        let mut conn = open_in_memory().unwrap();
+        migrate(&mut conn).unwrap();
+        seed_if_empty(&mut conn).unwrap();
+        let ctx = load_ctx(&conn).unwrap();
+
+        let tx = conn.transaction().unwrap();
+
+        // 1) Existing contact to verify valid FK is preserved
+        let valid_contact_id = new_id();
+        let contact_ev = PulledEventDto {
+            seq: 1,
+            outbox_id: new_id(),
+            table_name: "contacts".to_string(),
+            record_id: valid_contact_id.clone(),
+            operation: "INSERT".to_string(),
+            payload: serde_json::json!({
+                "id": valid_contact_id,
+                "workspace_id": ctx.workspace_id,
+                "contact_type": "customer",
+                "icon": "👤",
+                "display_name": "Cliente Existente",
+                "legal_name": null,
+                "tax_id": null,
+                "tax_regime": null,
+                "email": null,
+                "phone": null,
+                "address": null,
+                "notes": null,
+                "is_active": 1,
+                "created_by_user_id": "missing-user",
+                "created_at": 1000,
+                "updated_at": 1000,
+                "deleted_at": null,
+                "hlc_timestamp": "0001-remote",
+                "version": 1,
+                "device_id": "remote-dev"
+            }),
+            base_version: 1,
+            hlc_timestamp: "0001-remote".to_string(),
+            origin_device_id: "remote-dev".to_string(),
+            origin_device_name: "Remote PC".to_string(),
+        };
+        assert_eq!(
+            apply_remote_event(&tx, &ctx, &contact_ev, false).unwrap(),
+            ApplyOutcome::Applied
+        );
+
+        // 2) Catalog item with dangling image_blob_id (sync_blobs is unsynced) and missing category_id
+        let item_id = new_id();
+        let item_ev = PulledEventDto {
+            seq: 2,
+            outbox_id: new_id(),
+            table_name: "catalog_items".to_string(),
+            record_id: item_id.clone(),
+            operation: "INSERT".to_string(),
+            payload: serde_json::json!({
+                "id": item_id,
+                "workspace_id": ctx.workspace_id,
+                "category_id": "missing-cat",
+                "supplier_contact_id": "missing-supplier",
+                "item_kind": "product",
+                "icon": "📦",
+                "sku": null,
+                "barcode": null,
+                "name": "Producto Remoto",
+                "description": null,
+                "purchase_unit_id": "unknown-unit",
+                "purchase_pack_qty_scaled": 10000,
+                "purchase_cost_scaled": 100000,
+                "default_usage_unit_id": "g",
+                "pricing_mode": "cost_plus_margin",
+                "default_profit_margin_bps": 10000,
+                "tax_rate_bps": 1600,
+                "sale_price_without_tax_scaled": 200000,
+                "sale_price_with_tax_scaled": 232000,
+                "source_quotation_id": null,
+                "track_inventory": 0,
+                "min_stock_scaled": 0,
+                "image_blob_id": "unsynced-blob-id",
+                "is_active": 1,
+                "created_at": 1001,
+                "updated_at": 1001,
+                "deleted_at": null,
+                "hlc_timestamp": "0002-remote",
+                "version": 1,
+                "device_id": "remote-dev"
+            }),
+            base_version: 1,
+            hlc_timestamp: "0002-remote".to_string(),
+            origin_device_id: "remote-dev".to_string(),
+            origin_device_name: "Remote PC".to_string(),
+        };
+        assert_eq!(
+            apply_remote_event(&tx, &ctx, &item_ev, false).unwrap(),
+            ApplyOutcome::Applied
+        );
+
+        let (stored_blob, stored_unit): (Option<String>, String) = tx
+            .query_row(
+                "SELECT image_blob_id, purchase_unit_id FROM catalog_items WHERE id = ?1",
+                params![item_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(stored_blob, None);
+        assert_eq!(stored_unit, "unit");
+
+        // 3) Quotation preserving valid contact_id while sanitizing missing machine_id in child line
+        let q_id = new_id();
+        let ml_id = new_id();
+        let q_payload: Value = serde_json::from_str(&format!(
+            r#"{{
+                "id": "{q_id}",
+                "workspace_id": "{ws_id}",
+                "folio": "COT-R01-000001",
+                "quotation_type": "production",
+                "icon": "🏭",
+                "title": "Cotización Remota",
+                "description": null,
+                "contact_id": "{valid_contact_id}",
+                "category_id": "missing-cat",
+                "is_template": 0,
+                "status": "ready",
+                "batch_qty_scaled": 10000,
+                "batch_unit_label": "pieza",
+                "products_subtotal_scaled": 0,
+                "materials_cost_scaled": 0,
+                "supplies_cost_scaled": 0,
+                "labor_cost_scaled": 0,
+                "machine_energy_cost_scaled": 0,
+                "machine_wear_cost_scaled": 0,
+                "external_services_cost_scaled": 0,
+                "direct_cost_total_scaled": 0,
+                "profit_margin_bps": 10000,
+                "profit_amount_scaled": 0,
+                "subtotal_before_disc_scaled": 0,
+                "discount_total_scaled": 0,
+                "tax_rate_bps": 1600,
+                "rounding_mode": "none",
+                "rounding_step_scaled": 10000,
+                "rounding_target": "with_tax",
+                "calculated_total_with_tax_scaled": 0,
+                "rounding_adjustment_scaled": 0,
+                "subtotal_without_tax_scaled": 0,
+                "tax_total_scaled": 0,
+                "total_with_tax_scaled": 0,
+                "unit_cost_scaled": 0,
+                "unit_price_without_tax_scaled": 0,
+                "unit_price_with_tax_scaled": 0,
+                "published_catalog_item_id": "missing-published-item",
+                "valid_until": null,
+                "terms_and_notes": null,
+                "internal_notes": null,
+                "image_path": null,
+                "created_by_user_id": "missing-user",
+                "created_at": 1002,
+                "updated_at": 1002,
+                "deleted_at": null,
+                "hlc_timestamp": "0003-remote",
+                "version": 1,
+                "device_id": "remote-dev",
+                "product_lines": [],
+                "materials": [],
+                "supplies": [],
+                "labor_lines": [],
+                "machine_lines": [{{
+                    "id": "{ml_id}",
+                    "workspace_id": "{ws_id}",
+                    "quotation_id": "{q_id}",
+                    "line_order": 1,
+                    "machine_id": "missing-machine",
+                    "machine_name_snapshot": "Impresora",
+                    "usage_minutes": 60,
+                    "power_watts_snapshot": 150,
+                    "kwh_cost_snapshot_scaled": 30000,
+                    "energy_cost_scaled": 4500,
+                    "wear_cost_scaled": 0,
+                    "line_cost_total_scaled": 4500,
+                    "created_at": 1002,
+                    "updated_at": 1002,
+                    "deleted_at": null,
+                    "hlc_timestamp": "0003-remote",
+                    "version": 1,
+                    "device_id": "remote-dev"
+                }}],
+                "external_services": []
+            }}"#,
+            ws_id = ctx.workspace_id
+        ))
+        .unwrap();
+        let q_ev = PulledEventDto {
+            seq: 3,
+            outbox_id: new_id(),
+            table_name: "quotations".to_string(),
+            record_id: q_id.clone(),
+            operation: "INSERT".to_string(),
+            payload: q_payload,
+            base_version: 1,
+            hlc_timestamp: "0003-remote".to_string(),
+            origin_device_id: "remote-dev".to_string(),
+            origin_device_name: "Remote PC".to_string(),
+        };
+        assert_eq!(
+            apply_remote_event(&tx, &ctx, &q_ev, false).unwrap(),
+            ApplyOutcome::Applied
+        );
+
+        let stored_q_contact: Option<String> = tx
+            .query_row(
+                "SELECT contact_id FROM quotations WHERE id = ?1",
+                params![q_id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(stored_q_contact, Some(valid_contact_id));
+
+        // 4) Orphaned sale_payment for missing sale_id is skipped cleanly instead of FK failure
+        let orphan_pay_ev = PulledEventDto {
+            seq: 4,
+            outbox_id: new_id(),
+            table_name: "sale_payments".to_string(),
+            record_id: new_id(),
+            operation: "INSERT".to_string(),
+            payload: serde_json::json!({
+                "id": new_id(),
+                "workspace_id": ctx.workspace_id,
+                "sale_id": "missing-sale",
+                "payment_direction": "in",
+                "payment_method": "cash",
+                "amount_scaled": 500000,
+                "reference_number": null,
+                "paid_at": 1003,
+                "notes": null,
+                "created_by_user_id": "missing-user",
+                "created_at": 1003,
+                "hlc_timestamp": "0004-remote",
+                "device_id": "remote-dev"
+            }),
+            base_version: 1,
+            hlc_timestamp: "0004-remote".to_string(),
+            origin_device_id: "remote-dev".to_string(),
+            origin_device_name: "Remote PC".to_string(),
+        };
+        assert_eq!(
+            apply_remote_event(&tx, &ctx, &orphan_pay_ev, false).unwrap(),
+            ApplyOutcome::SkippedOlder
+        );
+
+        tx.commit().unwrap();
+    }
 }

@@ -775,6 +775,21 @@ export const mockTransport: IpcTransport = async <T>(
         recentDocs: allRefs().slice(0, 10),
       } as T;
     }
+    case "reset_local_database": {
+      quotations.splice(0, quotations.length);
+      sales.splice(0, sales.length);
+      contacts.splice(0, contacts.length);
+      catalogItems.splice(0, catalogItems.length);
+      machines.splice(0, machines.length);
+      rates.splice(0, rates.length);
+      mockTasks.splice(0, mockTasks.length);
+      mockDocFiles.splice(0, mockDocFiles.length);
+      mockOnboardingCompleted = false;
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("pingu:reset-onboarding"));
+      }
+      return undefined as T;
+    }
     case "list_recent_docs": {
       const m = String(args.module || "");
       if (m === "files") {

@@ -63,6 +63,7 @@ const cloudIntervalInput = ref(30);
 const syncBusy = ref(false);
 const syncFeedback = ref<{ tone: "green" | "amber" | "red"; text: string } | null>(null);
 const showJoinForm = ref(false);
+const confirmResetDb = ref(false);
 const joinWorkspaceIdInput = ref("");
 const discoveredS3Workspaces = ref<RemoteWorkspaceSummaryDto[]>([]);
 const copiedWorkspaceId = ref(false);
@@ -454,6 +455,25 @@ async function loadSettings() {
     noteFooterText: boot.settings.noteFooterText ?? "",
   };
   await loadSyncState();
+}
+
+async function resetLocalDatabase() {
+  if (syncBusy.value) return;
+  if (!confirmResetDb.value) {
+    confirmResetDb.value = true;
+    return;
+  }
+  syncBusy.value = true;
+  syncFeedback.value = null;
+  try {
+    await api.app.resetLocalDatabase();
+    window.dispatchEvent(new CustomEvent("pingu:reset-onboarding"));
+  } catch (e) {
+    syncFeedback.value = { tone: "red", text: `No se pudo reiniciar la BD local: ${String(e)}` };
+    confirmResetDb.value = false;
+  } finally {
+    syncBusy.value = false;
+  }
 }
 
 onMounted(async () => {
@@ -869,6 +889,14 @@ onMounted(async () => {
         </PcButton>
         <PcButton size="sm" variant="ghost" @click="showJoinForm = !showJoinForm">
           🔗 Unirse a otro espacio
+        </PcButton>
+        <PcButton
+          size="sm"
+          :variant="confirmResetDb ? 'danger' : 'ghost'"
+          :disabled="syncBusy"
+          @click="resetLocalDatabase"
+        >
+          {{ confirmResetDb ? "⚠️ Confirmar reinicio de BD local" : "🔄 Reiniciar BD local (Inicio rápido)" }}
         </PcButton>
       </div>
 

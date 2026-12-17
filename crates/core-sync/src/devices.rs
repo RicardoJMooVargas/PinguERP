@@ -455,8 +455,8 @@ pub fn rebind_workspace_for_join(
         "sync_outbox",
         "sync_conflicts",
         "sync_state",
-        "sync_blobs",
         "audit_logs",
+        "production_tasks",
         "sale_payments",
         "sale_items",
         "sales",
@@ -471,6 +471,7 @@ pub fn rebind_workspace_for_join(
         "inventory_balances",
         "inventory_movements",
         "catalog_items",
+        "sync_blobs",
         "machines",
         "labor_and_process_rates",
         "contacts",
@@ -506,7 +507,7 @@ pub fn rebind_workspace_for_join(
             ?1, 'Espacio Compartido', 'Espacio Compartido', 'MXN',
             30000, 500, 1600,
             10000, 'none', 10000,
-            'with_tax', 'Gracias por su preferencia.', 'hybrid_cloud', 1, ?2, ?3, ?4,
+            'with_tax', 'Gracias por su preferencia.', 'hybrid_cloud', 0, ?2, ?3, ?4,
             ?5, ?6, ?7, ?8, ?9,
             ?10, ?11, ?11, ?12, 1, ?13, 'synced'
         )",
@@ -619,7 +620,7 @@ pub fn rebind_workspace_for_join(
     let _ = tx.execute(
         "UPDATE workspaces
          SET sync_mode = 'hybrid_cloud',
-             onboarding_completed = 1,
+             onboarding_completed = 0,
              sync_provider = ?1,
              cloud_endpoint = ?2,
              sync_token = ?3,

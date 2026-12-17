@@ -69,6 +69,7 @@ export const api = {
     bootstrap: () => call<AppBootstrapDto>("app_bootstrap"),
     completeOnboarding: (input?: CompleteOnboardingInput) =>
       call<AppBootstrapDto>("complete_onboarding", { input: input ?? {} }),
+    resetLocalDatabase: () => call<void>("reset_local_database"),
     quickFind: (query: string) => call<DocRef[]>("quick_find", { query }),
     listRecentDocs: (module: string, limit = 5) =>
       call<DocRef[]>("list_recent_docs", { module, limit }),

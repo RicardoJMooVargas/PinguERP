@@ -84,6 +84,8 @@ Luego abre `http://localhost:1420` en tu navegador.
 
 ## 4. Compilación para producción
 
+> Para instrucciones detalladas por plataforma (**Windows**, **Android `.apk`/`.aab`**, **Linux** y **`pingu-sync-gateway`**, incluyendo firma de APK), consulta la guía exclusiva en [Compilación de Binarios](docs/COMPILACION_BINARIOS.md).
+
 ### Compilar ejecutable e instalador nativo (Tauri v2)
 
 Ejecuta la verificación de tipos (`vue-tsc`), empaqueta el frontend con Vite y compila el binario optimizado en Rust junto con los instaladores del sistema operativo actual:
@@ -175,6 +177,7 @@ Luego en **⚙️ Configuración → ☁️ Sincronización en la Nube y Disposi
 
 ## 7. Documentación adicional
 
+- [Compilación de Binarios](docs/COMPILACION_BINARIOS.md) — Guía exclusiva paso a paso para generar ejecutables, instaladores Windows/Linux, APK/AAB firmados para Android y servidor gateway.
 - [Documentación del Proyecto](docs/DOCUMENTACION_PROYECTO.md) — Arquitectura, estructura de carpetas, diagrama ER y guía de módulos.
 - [Arquitectura y Plan de Acción](docs/ARQUITECTURA_Y_PLAN_ACCION.md) — Diseño Local-First, entidad base `Document` y roadmap de sincronización.
 - [Estructura de Base de Datos Local](docs/ESTRUCTURA_DB_LOCAL.md) — Esquema detallado de tablas SQLite y reglas de cálculo.
